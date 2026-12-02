@@ -704,6 +704,17 @@ function attachJob(j: SolveJob) {
 function selectJob(j: SolveJob) {
   attachJob(j)
 }
+// 自动排课完成 / 点「看结果」时:切到新结果草稿,滚到二节手动格看结果
+async function switchToResultDraft() {
+  const resultId = job.value?.result_timetable_id
+  if (resultId && drafts.value.some((d) => d.id === resultId)) {
+    ttId.value = resultId
+    undoStack.value = []
+    redoStack.value = []
+    await refreshTimetable()
+  }
+  document.getElementById('sc-manual')?.scrollIntoView({ behavior: 'smooth' })
+}
 async function poll() {
   if (!job.value) return
   try {
@@ -722,6 +733,7 @@ async function poll() {
       check.value = await preflight(sid.value).catch(() => null)
       history.value = await listSolveJobs(sid.value).catch(() => [])
     }
+    if (job.value.status === 'finished') await switchToResultDraft()
   }
 }
 async function onStartAuto() {
@@ -792,9 +804,13 @@ async function onCreateDraft() {
   await refreshTimetable()
 }
 async function onDuplicateDraft(t: TimetableBrief) {
-  await duplicateTimetable(t.id, `${t.name} 复本`)
+  const created = await duplicateTimetable(t.id, `${t.name} 复本`)
   message.success('已复制为新草稿')
   await reloadDrafts()
+  ttId.value = created.id
+  undoStack.value = []
+  redoStack.value = []
+  await refreshTimetable()
 }
 async function onDeleteDraft(id: number) {
   await deleteTimetable(id)
@@ -890,7 +906,7 @@ async function onCheckDraft(t: TimetableBrief) {
 const published = ref<PublishedTimetable | null>(null)
 const resultClassId = ref<number | null>(null)
 function openResult() {
-  document.getElementById('sc-result')?.scrollIntoView({ behavior: 'smooth' })
+  void switchToResultDraft()
 }
 
 onMounted(async () => {
@@ -1080,7 +1096,7 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <section class="ios-section" style="animation-delay: 60ms">
+    <section id="sc-manual" class="ios-section" style="animation-delay: 60ms">
       <div class="ios-section-title">
         <span>二 · 排课（手动微调）</span>
         <n-space>
@@ -1182,7 +1198,7 @@ onUnmounted(() => {
 
     <section class="ios-section" style="animation-delay: 120ms">
       <div class="ios-section-title">
-        <span>二 · 排课（自动排课）</span>
+        <span>三 · 排课（自动排课）</span>
       </div>
       <div class="ios-card">
         <div class="ios-card-body">
@@ -1302,7 +1318,7 @@ onUnmounted(() => {
 
     <section class="ios-section" style="animation-delay: 180ms">
       <div class="ios-section-title">
-        <span>三 · 版本与发布</span>
+        <span>四 · 版本与发布</span>
         <n-button size="small" text type="primary" @click="onCreateDraft">
           新增草稿
         </n-button>
@@ -1365,9 +1381,9 @@ onUnmounted(() => {
 
     <WorkdayCopySection :semester-id="sid" />
 
-    <section id="sc-result" class="ios-section" style="animation-delay: 240ms">
+    <section class="ios-section" style="animation-delay: 240ms">
       <div class="ios-section-title">
-        <span>五 · 结果查看（已发布课表）</span>
+        <span>七 · 结果查看（已发布课表）</span>
       </div>
       <div class="ios-card">
         <n-empty v-if="!published" description="本学期还没有已发布的课表" style="padding: 24px 0" />
