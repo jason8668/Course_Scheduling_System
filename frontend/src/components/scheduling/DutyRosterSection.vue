@@ -20,7 +20,13 @@ import {
 } from '@/api/duty'
 import type { DutyRoster } from '@/api/duty'
 
-const props = defineProps<{ semesterId?: number | null; admin: boolean; teacherId?: number | null }>()
+const props = defineProps<{
+  semesterId?: number | null
+  admin: boolean
+  teacherId?: number | null
+  // 节标题:系统管理里带日常运维编号传入;教师仪表板不传,用默认「行政值日」。
+  title?: string
+}>()
 const message = useMessage()
 const auth = useAuthStore()
 
@@ -163,7 +169,7 @@ async function onReject(id: number) {
 <template>
   <section v-if="showSection" class="ios-section" data-testid="duty-section">
     <div class="ios-section-title">
-      <span>行政值日</span>
+      <span>{{ props.title ?? '行政值日' }}</span>
       <span class="ios-row-sub">全校共用一位,不算课时,当天照常上课</span>
     </div>
     <div class="ios-card">

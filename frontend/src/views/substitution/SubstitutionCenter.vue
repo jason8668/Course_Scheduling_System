@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import {
-  NButton, NCollapse, NCollapseItem, NDatePicker, NEmpty,
-  NSelect, NSpace, NSwitch, NText, useMessage,
+  NAlert, NButton, NButtonGroup, NCollapse, NCollapseItem, NDatePicker, NEmpty,
+  NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/client'
 import { listSemesters } from '@/api/semesters'
-import { listTeachers } from '@/api/basedata'
+import { listClassUnits, listTeachers } from '@/api/basedata'
 import type { Teacher } from '@/api/basedata'
 import { listLeaves } from '@/api/leaves'
 import type { AffectedPeriod, LeaveRequest } from '@/api/leaves'
@@ -16,7 +16,9 @@ import {
   getSwapOptions, listSubstitutionTypes, openSlips,
 } from '@/api/substitutions'
 import type { BatchSkip, Candidate, Recommendation, SwapOption, SwapOptions, SwapPartner } from '@/api/substitutions'
-import { getDailyBoard, getSubstitutionLog } from '@/api/substitutionLog'
+import {
+  exportPatrolSheets, getDailyBoard, getSubstitutionLog, gradeLabel, openPatrolSheets,
+} from '@/api/substitutionLog'
 import type { DailyBoard, LogEntry } from '@/api/substitutionLog'
 
 const message = useMessage()
@@ -69,6 +71,52 @@ const absentToday = computed(() => new Set(
   (board.value?.entries ?? []).filter((e) => e.row_kind === 'leave').map((e) => e.absent_teacher_id),
 ).size)
 
+// ── 课堂巡视打印 + 打印通知单(原今日看板页的逻辑平移过来,放在一节)──
+// 巡视表是按天印的东西(当天/整周),不属于某一节假单的处置,跟「今日」概况放一起最顺手。
+const patrolGradeSel = ref<string>('all')
+const patrolGrade = computed(() => (patrolGradeSel.value === 'all' ? null : Number(patrolGradeSel.value)))
+const patrolGradeOptions = ref<{ label: string; value: string }[]>([
+  { label: '全部年级', value: 'all' },
+])
+const exportingPatrol = ref(false)
+
+function openPrint() {
+  if (sid.value === null) return
+  window.open(`/daily-board/print?semester_id=${sid.value}&date=${dateIso.value}`, '_blank')
+}
+
+// 旧今日看板页已并入本页一节:页顶「今日看板 →」改成本页内滚到一节,不再跳路由。
+function scrollToToday() {
+  document.getElementById('sc-today')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+/** 课堂巡视情况记录表的范围:当天,或选定日期那一周(周一到周日;没课的日子后端会略过) */
+function patrolRange(week: boolean): [string, string] {
+  if (!week) return [dateIso.value, dateIso.value]
+  const d = new Date(dateTs.value ?? Date.now())
+  const monday = new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7))
+  const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6)
+  return [toISODate(monday.getTime()), toISODate(sunday.getTime())]
+}
+
+function openPatrol(week: boolean) {
+  if (sid.value === null) return
+  openPatrolSheets(sid.value, ...patrolRange(week), patrolGrade.value)
+}
+
+// 导出 Excel:打印页印出来就不能改,学校常要再加栏位、填巡视人员
+async function exportPatrol(week: boolean) {
+  if (sid.value === null) return
+  exportingPatrol.value = true
+  try {
+    await exportPatrolSheets(sid.value, ...patrolRange(week), patrolGrade.value)
+  } catch (e) {
+    message.error((e as Error).message || '导出失败')
+  } finally {
+    exportingPatrol.value = false
+  }
+}
+
 async function reloadLeaves() {
   if (sid.value) leaves.value = await listLeaves(sid.value)
 }
@@ -96,6 +144,14 @@ async function reloadAll() {
 async function onSemesterChange(id: number) {
   sid.value = id
   teachers.value = await listTeachers(id)
+  // 巡视表年级选项从本学期实际班级取,有几年级列几个;换学期后回到全部年级
+  const units = await listClassUnits(id)
+  const grades = [...new Set(units.map((u) => u.grade))].sort((a, b) => a - b)
+  patrolGradeOptions.value = [
+    { label: '全部年级', value: 'all' },
+    ...grades.map((g) => ({ label: gradeLabel(g), value: String(g) })),
+  ]
+  patrolGradeSel.value = 'all'
   await reloadAll()
 }
 async function onDateChange() {
@@ -187,6 +243,37 @@ function substituteIds(l: LeaveRequest): number[] {
 }
 function printSlips(kind: 'swap' | 'substitute', ids: number[]) {
   if (sid.value) openSlips(kind, sid.value, ids)
+}
+
+// ── 四节:当日纪录列表 + 按筛选批量印单(原纪录页的逻辑平移过来)──
+// 筛选就是本页已选的日期:列表只含当天的纪录,印单按钮只印列表里还有效的调课/代课。
+const MAX_ROWS = 1000
+const logTruncated = computed(() => logEntries.value.length >= MAX_ROWS)
+const logSwapIds = computed(() => logEntries.value
+  .filter((e) => e.sub_type === 'swap' && e.status !== 'cancelled')
+  .map((e) => e.affected_period_id))
+const logSubstituteIds = computed(() => logEntries.value
+  .filter((e) => (e.sub_type === 'substitute' || e.sub_type === 'merge')
+    && e.status !== 'cancelled')
+  .map((e) => e.affected_period_id))
+
+function printLogSlips(kind: 'swap' | 'substitute') {
+  if (sid.value) {
+    openSlips(kind, sid.value, kind === 'swap' ? logSwapIds.value : logSubstituteIds.value)
+  }
+}
+
+function logDispositionText(e: LogEntry): string {
+  if (!e.disposed) return '—'
+  if (e.handler_name) return `${e.sub_type_label} · ${e.handler_name}`
+  return e.sub_type_label ?? ''
+}
+
+function logStatusType(e: LogEntry): string {
+  if (e.status === 'pending') return 'warning'
+  if (e.status === 'cancelled') return 'default'
+  if (e.status === 'completed') return 'info'
+  return 'success'
 }
 
 // ── 整批指派 ──
@@ -357,9 +444,12 @@ async function assignSwap(
       <n-button :loading="loading" @click="reloadAll">
         刷新
       </n-button>
-      <RouterLink :to="{ name: 'daily-board', query: { semester_id: sid, date: dateIso } }">
-        <n-button data-testid="center-daily-board">
-          今日看板 →
+      <n-button data-testid="center-daily-board" @click="scrollToToday">
+        今日看板 →
+      </n-button>
+      <RouterLink :to="{ name: 'leaves' }">
+        <n-button data-testid="center-leave-entry">
+          去登记请假 →
         </n-button>
       </RouterLink>
     </n-space>
@@ -369,7 +459,7 @@ async function assignSwap(
       <span class="ios-chip-green ios-chip">{{ dateIso }} 请假 {{ absentToday }} 人</span>
     </n-space>
 
-    <section class="ios-section">
+    <section id="sc-today" class="ios-section">
       <div class="ios-section-title">
         <span>一 · 今日看板</span>
       </div>
@@ -377,11 +467,35 @@ async function assignSwap(
         <div class="ios-card-body">
           <n-space align="center" :wrap="true">
             <n-text>今日已安排 {{ boardCount }} 节 · 请假 {{ absentToday }} 人 · 待处理 {{ pendingTotal }} 节</n-text>
-            <RouterLink :to="{ name: 'daily-board', query: { semester_id: sid, date: dateIso } }">
-              <n-button size="small" type="primary" data-testid="center-board-summary">
-                今日看板 →
+          </n-space>
+          <n-space align="center" :wrap="true" style="margin-top: 12px">
+            <n-button
+              v-if="boardCount" size="small" data-testid="board-print"
+              @click="openPrint"
+            >
+              打印通知单
+            </n-button>
+            <n-text depth="3">课堂巡视情况记录表:</n-text>
+            <n-select
+              v-model:value="patrolGradeSel" :options="patrolGradeOptions" style="width: 120px"
+              data-testid="board-patrol-grade"
+            />
+            <n-button-group>
+              <n-button size="small" data-testid="board-patrol" @click="openPatrol(false)">打印当天</n-button>
+              <n-button size="small" data-testid="board-patrol-week" @click="openPatrol(true)">打印整周</n-button>
+            </n-button-group>
+            <n-button-group>
+              <n-button
+                size="small" :loading="exportingPatrol" data-testid="board-patrol-xlsx" @click="exportPatrol(false)"
+              >
+                当天 Excel
               </n-button>
-            </RouterLink>
+              <n-button
+                size="small" :loading="exportingPatrol" data-testid="board-patrol-week-xlsx" @click="exportPatrol(true)"
+              >
+                整周 Excel
+              </n-button>
+            </n-button-group>
           </n-space>
         </div>
       </div>
@@ -585,37 +699,54 @@ async function assignSwap(
 
     <section class="ios-section" style="animation-delay: 120ms">
       <div class="ios-section-title">
-        <span>三 · 请假登记</span>
+        <span>三 · 调代课纪录</span>
       </div>
       <div class="ios-card">
         <div class="ios-card-body">
           <n-space align="center" :wrap="true">
-            <n-text depth="3">请假登记、跟进与销假都在「调课管理」页；登记后受影响节次会出现在上方待处理里。</n-text>
-            <RouterLink :to="{ name: 'leaves' }">
-              <n-button size="small" type="primary" data-testid="center-leave-entry">
-                去登记请假 →
-              </n-button>
-            </RouterLink>
-          </n-space>
-        </div>
-      </div>
-    </section>
-
-    <section class="ios-section" style="animation-delay: 180ms">
-      <div class="ios-section-title">
-        <span>四 · 调代课纪录</span>
-      </div>
-      <div class="ios-card">
-        <div class="ios-card-body">
-          <n-space align="center" :wrap="true">
-            <n-text>{{ dateIso }} 调代课纪录 {{ logEntries.length }} 条</n-text>
+            <n-text data-testid="center-log-count">{{ dateIso }} 调代课纪录 {{ logEntries.length }} 条</n-text>
+            <n-button
+              v-if="logSwapIds.length" size="small" data-testid="log-print-slips"
+              @click="printLogSlips('swap')"
+            >
+              打印这些纪录中的调课单({{ logSwapIds.length }} 节)
+            </n-button>
+            <n-button
+              v-if="logSubstituteIds.length" size="small" data-testid="log-print-sub-slips"
+              @click="printLogSlips('substitute')"
+            >
+              打印这些纪录中的代课单({{ logSubstituteIds.length }} 节)
+            </n-button>
             <RouterLink :to="{ name: 'substitution-log' }">
               <n-button size="small" type="primary" data-testid="center-log-all">
                 查看全部纪录 →
               </n-button>
             </RouterLink>
           </n-space>
+          <n-alert v-if="logTruncated" type="warning" :bordered="false" style="margin-top: 8px" data-testid="center-log-truncated">
+            只显示最新的 {{ MAX_ROWS }} 笔,更早的纪录未列出。请去全部纪录页缩小日期区间或加上筛选。
+          </n-alert>
           <n-text v-if="!logEntries.length" depth="3" style="display: block; margin-top: 8px">该日暂无调代课纪录。</n-text>
+          <table v-else class="ios-table" data-testid="log-table" style="margin-top: 8px">
+            <thead>
+              <tr>
+                <th>日期</th><th>节次</th><th>班级</th><th>科目</th>
+                <th>原任教师</th><th>假别</th><th>处置</th><th>状态</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="e in logEntries" :key="e.affected_period_id" data-testid="log-row">
+                <td>{{ withWeekday(e.date) }}</td>
+                <td>{{ e.period_name }}</td>
+                <td>{{ e.class_names }}</td>
+                <td>{{ e.subject_name }}</td>
+                <td>{{ e.absent_teacher_name }}</td>
+                <td>{{ e.leave_type_label }}</td>
+                <td>{{ logDispositionText(e) }}</td>
+                <td><n-tag size="small" :type="logStatusType(e) as never">{{ e.status_label }}</n-tag></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>

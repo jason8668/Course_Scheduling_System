@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NButton, NEmpty, NSelect, NSpace } from 'naive-ui'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { listClassUnits, listTeachers } from '@/api/basedata'
 import { getTeachingHours } from '@/api/teachingHours'
 import type { TeachingHoursReport } from '@/api/teachingHours'
@@ -18,6 +19,24 @@ const grade = ref<number | null>(null)
 const teachers = ref<{ label: string; value: number }[]>([])
 const grades = ref<{ label: string; value: number }[]>([])
 const report = ref<TeachingHoursReport | null>(null)
+
+const router = useRouter()
+
+// 打印页与本卡查同一接口、同一条件:范围直接沿用统计中心给的 scope,
+// 自定义才另传起讫日;老师/年级筛选也一并带过去,印出来的就是眼前这张表。
+function onPrint() {
+  if (!props.semesterId) return
+  const query: Record<string, string> = {
+    semester_id: String(props.semesterId), scope: props.scope,
+  }
+  if (props.scope === 'custom') {
+    if (props.dateFrom) query.date_from = props.dateFrom
+    if (props.dateTo) query.date_to = props.dateTo
+  }
+  if (teacherId.value) query.teacher_id = String(teacherId.value)
+  if (grade.value) query.grade = String(grade.value)
+  router.push({ name: 'teaching-hours-print', query })
+}
 
 async function reload() {
   if (!props.semesterId) {
@@ -59,6 +78,9 @@ const byGradeText = computed(() => (r: Record<string, number>) =>
       />
       <n-button size="small" text type="primary" @click="reload">
         刷新
+      </n-button>
+      <n-button v-if="report" size="small" data-testid="hours-print" @click="onPrint">
+        打印
       </n-button>
     </n-space>
     <n-empty v-if="!report || !report.teachers.length" description="该范围内没有实际上课纪录" style="padding: 12px 0" />

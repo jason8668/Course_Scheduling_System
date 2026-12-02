@@ -17,7 +17,7 @@ const loading = ref(true)
 
 const scopeLabel = computed(() => {
   const s = String(route.query.scope ?? 'semester')
-  return s === 'week' ? '本周' : s === 'custom' ? '自选日期' : '一学期'
+  return s === 'week' ? '本周' : s === 'month' ? '本月' : s === 'custom' ? '自选日期' : '一学期'
 })
 
 /** 按年级分组:每组列出该年级有课时的老师与节数。 */

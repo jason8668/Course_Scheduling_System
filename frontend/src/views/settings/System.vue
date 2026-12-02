@@ -13,8 +13,8 @@ import {
 } from '@/api/backups'
 import type { Backup, RestoreResult } from '@/api/backups'
 import {
-  demoDataStatus, getDingTalkAppSettings, getDingTalkSettings, getSchedulingSettings, getSchoolSettings, loadDemoData,
-  saveDingTalkAppSettings, saveDingTalkSettings, testDingTalkApp,
+  demoDataStatus, getDingTalkAppSettings, getSchedulingSettings, getSchoolSettings, loadDemoData,
+  saveDingTalkAppSettings, testDingTalkApp,
   saveSchedulingSettings, saveSchoolSettings,
 } from '@/api/assignments'
 import { getSmtp, saveSmtp } from '@/api/notifications'
@@ -191,26 +191,6 @@ async function onSavePatrol() {
     savingPatrol.value = false
   }
 }
-// ── 钉钉群机器人(已停用,配置保留)──
-const dingtalk = ref({ webhook: '', secret: '' })
-const dingtalkHasSecret = ref(false)
-const savingDingtalk = ref(false)
-
-async function onSaveDingtalk() {
-  savingDingtalk.value = true
-  try {
-    const r = await saveDingTalkSettings(dingtalk.value.webhook, dingtalk.value.secret)
-    dingtalk.value.webhook = r.webhook
-    dingtalk.value.secret = ''
-    dingtalkHasSecret.value = r.has_secret
-    message.success(r.configured ? '已保存钉钉设置' : '已清空钉钉 Webhook')
-  } catch (e) {
-    message.error((e as ApiError).message || '保存失败')
-  } finally {
-    savingDingtalk.value = false
-  }
-}
-
 // ── 钉钉企业内部应用(个人上课提醒)──
 const dingtalkApp = ref({ appKey: '', appSecret: '', agentId: '', leadMinutes: 15 })
 const dingtalkAppHasSecret = ref(false)
@@ -278,9 +258,6 @@ onMounted(async () => {
   hasPassword.value = s.has_password
   maxOvertime.value = (await getSchedulingSettings()).max_overtime
   schoolName.value = (await getSchoolSettings()).school_name
-  const dt = await getDingTalkSettings()
-  dingtalk.value.webhook = dt.webhook
-  dingtalkHasSecret.value = dt.has_secret
   const dtApp = await getDingTalkAppSettings()
   dingtalkApp.value.appKey = dtApp.app_key
   dingtalkApp.value.agentId = dtApp.agent_id
@@ -469,43 +446,8 @@ async function onResetWizard() {
       </n-space>
     </div></div></section>
 
-    <section v-if="isAdmin()" class="ios-section" data-testid="dingtalk-card">
-      <div class="ios-section-title">开学准备二 · 钉钉通知</div>
-      <div class="ios-card">
-        <div class="ios-card-body">
-      <n-space vertical>
-        <n-text depth="3">
-          钉钉群发送已停用(2026-11-06 起):请假、调课、代课、课表发布、月度课时确认
-          等通知不再发到群里,全部一对一发给相关老师本人的个人钉钉(企业内部应用
-          的工作通知),同时照常留一条站内通知。下面的 Webhook 与加签密钥保留未删,
-          只停用不删除。
-        </n-text>
-        <n-space align="center">
-          <n-text style="width: 72px">Webhook</n-text>
-          <n-input
-            v-model:value="dingtalk.webhook" placeholder="https://oapi.dingtalk.com/robot/send?access_token=…"
-            style="width: 460px" data-testid="dingtalk-webhook"
-          />
-        </n-space>
-        <n-space align="center">
-          <n-text style="width: 72px">加签密钥</n-text>
-          <n-input
-            v-model:value="dingtalk.secret" type="password" show-password-on="click"
-            :placeholder="dingtalkHasSecret ? '已设置(留空不变更)' : 'SEC 开头的加签密钥,可留空'"
-            style="width: 460px" data-testid="dingtalk-secret"
-          />
-          <n-button
-            type="primary" :loading="savingDingtalk" data-testid="dingtalk-save"
-            @click="onSaveDingtalk"
-          >
-            保存
-          </n-button>
-        </n-space>
-      </n-space>
-    </div></div></section>
-
     <section v-if="isAdmin()" class="ios-section" data-testid="dingtalk-app-card">
-      <div class="ios-section-title">开学准备三 · 钉钉企业应用(个人上课提醒)</div>
+      <div class="ios-section-title">开学准备二 · 钉钉企业应用(个人上课提醒)</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
@@ -562,12 +504,12 @@ async function onResetWizard() {
 
     <ReminderDiagnosisSection v-if="isAdmin()" />
 
-    <DutyRosterSection v-if="isAdmin()" :admin="true" />
+    <DutyRosterSection v-if="isAdmin()" :admin="true" title="日常运维三 · 行政值日" />
 
     <!-- 老师调课总览已在调课管理页(管理员视图),这里不再重复挂(R6) -->
 
     <section v-if="isAdmin() && demoAvailable" class="ios-section" data-testid="demo-card">
-      <div class="ios-section-title">日常运维二 · 示范资料</div>
+      <div class="ios-section-title">日常运维四 · 示范资料</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
@@ -593,7 +535,7 @@ async function onResetWizard() {
     </div></div></section>
 
     <section v-if="isAdmin()" class="ios-section" data-testid="smtp-card">
-      <div class="ios-section-title">日常运维三 · 通知信件(SMTP)</div>
+      <div class="ios-section-title">日常运维五 · 通知信件(SMTP)</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
@@ -640,7 +582,7 @@ async function onResetWizard() {
     </div></div></section>
 
     <section v-if="isAdmin()" class="ios-section" data-testid="backup-card">
-      <div class="ios-section-title">日常运维四 · 资料备份与还原</div>
+      <div class="ios-section-title">日常运维六 · 资料备份与还原</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
@@ -700,7 +642,7 @@ async function onResetWizard() {
     </div></div></section>
 
     <section v-if="isAdmin()" class="ios-section" data-testid="scheduling-card">
-      <div class="ios-section-title">日常运维五 · 排课设置</div>
+      <div class="ios-section-title">日常运维七 · 排课设置</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
@@ -732,13 +674,13 @@ async function onResetWizard() {
     </div></div></section>
 
     <section v-if="isAdmin()" class="ios-section" data-testid="patrol-card">
-      <div class="ios-section-title">日常运维六 · 课堂巡视情况记录表</div>
+      <div class="ios-section-title">日常运维八 · 课堂巡视情况记录表</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>
         <n-text depth="3">
           印在课堂巡视情况记录表下方的「记录说明」。授课情形、学生学习的代码各校不同,请改成贵校的写法;
-          一行一项。清空后储存会恢复默认内容。课堂巡视情况记录表在「今日调代课看板」打印。
+          一行一项。清空后储存会恢复默认内容。课堂巡视情况记录表在「调代课中心」打印。
         </n-text>
         <n-input
           v-model:value="patrolLegend" type="textarea" :autosize="{ minRows: 3, maxRows: 6 }"
@@ -755,7 +697,7 @@ async function onResetWizard() {
     </div></div></section>
 
     <section class="ios-section">
-      <div class="ios-section-title">日常运维七 · 设置精灵</div>
+      <div class="ios-section-title">日常运维九 · 设置精灵</div>
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space vertical>

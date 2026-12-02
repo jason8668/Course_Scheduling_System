@@ -194,9 +194,10 @@ const routes = [
         component: () => import('@/views/scheduling/SchedulingCenter.vue'),
       },
       {
+        // 旧配课页已并入排课中心一节(2026-12-02):旧地址重定向,不是删除。
         path: 'scheduling/assignments',
         name: 'assignments',
-        component: () => import('@/views/scheduling/Assignments.vue'),
+        redirect: { name: 'scheduling-center' },
       },
       {
         path: 'timetable-query',
@@ -204,14 +205,16 @@ const routes = [
         component: () => import('@/views/TimetableQuery.vue'),
       },
       {
+        // 旧手动排课页已并入排课中心二节(2026-12-02):旧地址重定向,不是删除。
         path: 'scheduling/workbench',
         name: 'workbench',
-        component: () => import('@/views/scheduling/Workbench.vue'),
+        redirect: { name: 'scheduling-center' },
       },
       {
+        // 旧自动排课页已并入排课中心三节(2026-12-02):旧地址重定向,不是删除。
         path: 'scheduling/auto',
         name: 'auto-schedule',
-        component: () => import('@/views/scheduling/AutoSchedule.vue'),
+        redirect: { name: 'scheduling-center' },
       },
       {
         path: 'leaves',
@@ -224,19 +227,24 @@ const routes = [
         component: () => import('@/views/substitution/SubstitutionCenter.vue'),
       },
       {
+        // 旧调代课处理页的处置已全在调代课中心二节(2026-12-02):旧地址重定向,不是删除。
         path: 'substitutions',
         name: 'substitutions',
-        component: () => import('@/views/substitution/Substitutions.vue'),
+        redirect: { name: 'substitution-center' },
       },
       {
+        // 旧通知确认看板已被统计中心四卡覆盖(未确认筛选 + 再次提醒,2026-12-02):
+        // 旧地址重定向,不是删除。
         path: 'notification-board',
         name: 'notification-board',
-        component: () => import('@/views/substitution/NotificationBoard.vue'),
+        redirect: { name: 'stats-center' },
       },
       {
+        // 旧今日看板已并入调代课中心一节(概况 + 打印通知单 + 巡视打印,2026-12-02):
+        // 旧地址重定向,不是删除。
         path: 'daily-board',
         name: 'daily-board',
-        component: () => import('@/views/substitution/DailyBoard.vue'),
+        redirect: { name: 'substitution-center' },
       },
       {
         path: 'substitution-log',
@@ -249,14 +257,16 @@ const routes = [
         component: () => import('@/views/substitution/SubstitutionStats.vue'),
       },
       {
+        // 旧教学课时统计已被统计中心三卡覆盖(查看 + 打印,2026-12-02):旧地址重定向,不是删除。
         path: 'substitution/teaching-hours',
         name: 'teaching-hours',
-        component: () => import('@/views/substitution/TeachingHours.vue'),
+        redirect: { name: 'stats-center' },
       },
       {
+        // 旧版本与发布页已并入排课中心四节(2026-12-02):旧地址重定向,不是删除。
         path: 'scheduling/versions',
         name: 'versions',
-        component: () => import('@/views/scheduling/Versions.vue'),
+        redirect: { name: 'scheduling-center' },
       },
       {
         path: 'scheduling/timetable-demo',

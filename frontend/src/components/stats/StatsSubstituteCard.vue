@@ -2,7 +2,7 @@
 import { NButton, NCollapse, NCollapseItem, NEmpty, NSelect, NSpace } from 'naive-ui'
 import { onMounted, ref, watch } from 'vue'
 import { listTeachers } from '@/api/basedata'
-import { getStatsRange } from '@/api/substitutionStats'
+import { getStatsRange, statsExportUrl } from '@/api/substitutionStats'
 import type { RangeReport } from '@/api/substitutionStats'
 
 // 范围由统计中心统一给(本月/本学期/自定义),本卡只跟著算,不自己再切年月。
@@ -27,6 +27,14 @@ async function reload() {
   report.value = await getStatsRange(
     props.semesterId, props.dateFrom, props.dateTo, teacherId.value)
 }
+
+// 导出只支持整月(后端 /substitution-stats/export 只有 year+month):
+// 只在「本月」范围下提供,导出的就是本月(与旧页的月结导出同一接口、同口径)。
+function onExport() {
+  if (!props.semesterId || !props.dateFrom || !report.value?.details.length) return
+  const [y, m] = props.dateFrom.split('-').map(Number)
+  window.open(statsExportUrl(props.semesterId, y, m, teacherId.value), '_blank')
+}
 watch(() => props.semesterId, reload)
 watch([() => props.scope, () => props.dateFrom, () => props.dateTo], reload)
 onMounted(reload)
@@ -44,6 +52,12 @@ onMounted(reload)
       />
       <n-button size="small" text type="primary" @click="reload">
         刷新
+      </n-button>
+      <n-button
+        v-if="props.scope === 'month' && report?.details.length" size="small"
+        data-testid="stats-export" @click="onExport"
+      >
+        导出 Excel
       </n-button>
     </n-space>
     <n-empty v-if="!report || !report.summaries.length" description="该范围内没有代课纪录" style="padding: 12px 0" />

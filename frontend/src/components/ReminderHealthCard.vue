@@ -29,7 +29,7 @@ function fmtTime(s: string | null): string {
 
 <template>
   <section class="ios-section" data-testid="reminder-health-card">
-    <div class="ios-section-title">上课提醒健康</div>
+    <div class="ios-section-title">日常运维一 · 上课提醒健康</div>
     <div class="ios-card">
       <div class="ios-card-body">
     <n-space vertical>
