@@ -1048,19 +1048,23 @@ onUnmounted(() => {
       <div class="ios-card">
         <n-empty v-if="!assignments.length" description="尚无配课，先新增配课" style="padding: 24px 0" />
         <template v-else>
-          <n-tabs v-model:value="assignTab" type="line" animated>
-            <n-tab-pane name="list" tab="配课列表" />
-            <n-tab-pane v-if="alternates.length" name="alternate" tab="单双周组" />
-            <n-tab-pane v-if="groups.length" name="group" tab="跑班群组" />
-            <n-tab-pane name="load" tab="负荷" />
-          </n-tabs>
-          <template v-if="assignTab === 'list'">
-            <n-tabs v-model:value="gradeTab" type="line" animated>
-              <n-tab-pane
-                v-for="g in assignmentGrades" :key="g" :name="g"
-                :tab="`${gradeLabel(g)}（${gradeAssignmentCount(g)}）`"
-              />
+          <div style="padding: 0 16px">
+            <n-tabs v-model:value="assignTab" type="line" animated>
+              <n-tab-pane name="list" tab="配课列表" />
+              <n-tab-pane v-if="alternates.length" name="alternate" tab="单双周组" />
+              <n-tab-pane v-if="groups.length" name="group" tab="跑班群组" />
+              <n-tab-pane name="load" tab="负荷" />
             </n-tabs>
+          </div>
+          <template v-if="assignTab === 'list'">
+            <div style="padding: 0 16px">
+              <n-tabs v-model:value="gradeTab" type="line" animated>
+                <n-tab-pane
+                  v-for="g in assignmentGrades" :key="g" :name="g"
+                  :tab="`${gradeLabel(g)}（${gradeAssignmentCount(g)}）`"
+                />
+              </n-tabs>
+            </div>
             <div data-testid="assign-class-tabs" style="padding: 0 16px">
               <n-tabs v-model:value="classTab" type="line" size="small" animated>
                 <n-tab-pane name="all" tab="全部" />
@@ -1080,35 +1084,56 @@ onUnmounted(() => {
             </span>
           </div>
           <n-empty v-if="!filteredAssignments.length" description="没有符合筛选的配课" style="padding: 24px 0" />
-          <div v-for="a in filteredAssignments" :key="a.id" class="ios-row">
-            <div class="ios-row-main">
-              <span class="ios-row-title">{{ a.scheduling_unit.name }} · {{ a.subject.name }}</span>
-              <span class="ios-row-sub" style="margin-left: 8px">
-                {{ a.teachers.map((t) => t.name).join('、') }} · 每周 {{ a.periods_per_week }} 节
-              </span>
-              <span v-if="a.week_parity" class="ios-chip" style="margin-left: 8px">
-                {{ a.week_parity === 'odd' ? '单周' : '双周' }}
-              </span>
-              <span v-if="a.block_rules.length" class="ios-chip-gray ios-chip" style="margin-left: 4px">
-                {{ a.block_rules.map((b) => `${b.block_size}连堂×${b.count_per_week}`).join('、') }}
-              </span>
-              <!-- 操作跟在标题信息后面,不再推到行尾:原来标题在左、按钮在右,
-                   整行被 flex:1 撑满,中间一大片空白,看着像两截。 -->
-              <span style="margin-left: 8px; white-space: nowrap">
-                <n-button size="small" text type="primary" @click="openEdit(a)">
-                  编辑
-                </n-button>
-                <n-popconfirm @positive-click="removeAssignment(a)">
-                  <template #trigger>
-                    <n-button size="small" text type="error" style="margin-left: 8px">
-                      删除
-                    </n-button>
-                  </template>
-                  确定删除这笔配课?
-                </n-popconfirm>
-              </span>
-            </div>
-          </div>
+          <table v-else class="ios-table assign-table">
+            <colgroup>
+              <col style="width: 160px">
+              <col>
+              <col style="width: 160px">
+              <col style="width: 100px">
+              <col style="width: 200px">
+              <col style="width: 120px">
+            </colgroup>
+            <thead>
+              <tr>
+                <th>班级</th>
+                <th>科目</th>
+                <th>老师</th>
+                <th>每周节数</th>
+                <th>标记</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="a in filteredAssignments" :key="a.id">
+                <td>{{ a.scheduling_unit.name }}</td>
+                <td class="assign-subject">{{ a.subject.name }}</td>
+                <td>{{ a.teachers.map((t) => t.name).join('、') || '—' }}</td>
+                <td>{{ a.periods_per_week }} 节</td>
+                <td>
+                  <span v-if="a.week_parity" class="ios-chip">
+                    {{ a.week_parity === 'odd' ? '单周' : '双周' }}
+                  </span>
+                  <span v-if="a.block_rules.length" class="ios-chip-gray ios-chip">
+                    {{ a.block_rules.map((b) => `${b.block_size}连堂×${b.count_per_week}`).join('、') }}
+                  </span>
+                  <span v-if="!a.week_parity && !a.block_rules.length" class="assign-none">—</span>
+                </td>
+                <td style="white-space: nowrap">
+                  <n-button size="small" text type="primary" @click="openEdit(a)">
+                    编辑
+                  </n-button>
+                  <n-popconfirm @positive-click="removeAssignment(a)">
+                    <template #trigger>
+                      <n-button size="small" text type="error" style="margin-left: 8px">
+                        删除
+                      </n-button>
+                    </template>
+                    确定删除这笔配课?
+                  </n-popconfirm>
+                </td>
+              </tr>
+            </tbody>
+          </table>
           </template>
           <template v-else-if="assignTab === 'alternate'">
             <div style="padding: 10px 16px">
@@ -1707,5 +1732,21 @@ onUnmounted(() => {
   .wb-layout { flex-direction: column; }
   .wb-tray { width: 100%; position: static; }
   .tray-list { max-height: none; overflow-y: visible; }
+}
+/* 配课列表格子表:列对齐 + 足内边距,字不贴边 */
+.assign-table th,
+.assign-table td {
+  padding: 10px 16px;
+}
+.assign-table thead th {
+  background: rgba(0, 0, 0, 0.03);
+  color: rgba(60, 60, 67, 0.6);
+}
+.assign-subject {
+  font-weight: 600;
+  color: #000;
+}
+.assign-none {
+  color: rgba(60, 60, 67, 0.35);
 }
 </style>

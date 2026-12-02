@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NDatePicker, NEmpty, NInput, NPopconfirm, NSelect, NSpace, NSwitch,
-  NTag, NText, NTimePicker, useMessage,
+  NAlert, NButton, NCollapse, NCollapseItem, NDatePicker, NEmpty, NInput, NPopconfirm,
+  NSelect, NSpace, NSwitch, NTag, NText, NTimePicker, useMessage,
 } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import type { ApiError } from '@/api/client'
@@ -81,6 +81,7 @@ async function reload() {
 async function onSemesterChange(id: number) {
   sid.value = id
   await reload()
+  initExpandedLeaves()
 }
 
 onMounted(async () => {
@@ -138,6 +139,27 @@ const STATUS_TAG: Record<AffectedPeriod['status'], { type: string; label: string
   resolved: { type: 'info', label: '已确认' },
   completed: { type: 'success', label: '已完成' },
   cancelled: { type: 'default', label: '已取消' },
+}
+
+// 假单卡默认只展开未销假/最近的一张,其余折叠;换学期后重新取默认值。
+const expandedLeaves = ref<number[]>([])
+function initExpandedLeaves() {
+  const first = leaves.value.find((l) => l.status !== 'cancelled')
+  expandedLeaves.value = first ? [first.id] : []
+}
+
+// 卡内受影响节次表默认只看前 5 节,点开再看全表。
+const PERIOD_PREVIEW = 5
+const expandedPeriods = ref<Set<number>>(new Set())
+function visiblePeriods(l: LeaveRequest): AffectedPeriod[] {
+  if (expandedPeriods.value.has(l.id)) return l.affected_periods
+  return l.affected_periods.slice(0, PERIOD_PREVIEW)
+}
+function togglePeriods(l: LeaveRequest) {
+  const next = new Set(expandedPeriods.value)
+  if (next.has(l.id)) next.delete(l.id)
+  else next.add(l.id)
+  expandedPeriods.value = next
 }
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
@@ -243,13 +265,18 @@ function rangeText(l: LeaveRequest): string {
       <div v-if="leaves.length" class="ios-section-title">
         <span>二 · 假单跟进与销假</span>
       </div>
-      <section
-        v-for="l in leaves" :key="l.id" class="ios-section" data-testid="lv-card"
+      <n-collapse
+        v-if="leaves.length" v-model:expanded-names="expandedLeaves"
+        class="ios-collapse ios-section" data-testid="lv-collapse"
       >
-        <div class="ios-section-title">
-          <span>{{ `${l.teacher_name} · ${l.leave_type_label} · ${rangeText(l)}` }}</span>
-          <span>
-            <n-space align="center">
+        <n-collapse-item
+          v-for="l in leaves" :key="l.id" :name="l.id" data-testid="lv-card"
+        >
+          <template #header>
+            <span class="ios-row-title">{{ `${l.teacher_name} · ${l.leave_type_label} · ${rangeText(l)}` }}</span>
+          </template>
+          <template #header-extra>
+            <n-space align="center" @click.stop>
               <n-tag v-if="l.status === 'cancelled'" type="default" size="small">已销假</n-tag>
               <n-tag v-else type="warning" size="small" data-testid="lv-pending">
                 待处理 {{ l.pending_count }} 节
@@ -261,22 +288,19 @@ function rangeText(l: LeaveRequest): string {
                 销假将取消所有受影响节次的处置,已被指派的代课教师会收到取消通知。确定?
               </n-popconfirm>
             </n-space>
-          </span>
-        </div>
-        <div class="ios-card">
+          </template>
           <div class="ios-card-body">
-
-        <n-space vertical size="small">
-          <n-text v-if="l.reason" depth="3">事由:{{ l.reason }}</n-text>
-          <n-alert v-if="!l.affected_count" type="info" :bordered="false">
-            这段期间没有课(周末,或课表尚未发布)
-          </n-alert>
+            <n-space vertical size="small">
+              <n-text v-if="l.reason" depth="3">事由:{{ l.reason }}</n-text>
+              <n-alert v-if="!l.affected_count" type="info" :bordered="false">
+                这段期间没有课(周末,或课表尚未发布)
+              </n-alert>
           <table v-else class="ios-table" data-testid="lv-affected">
             <thead>
               <tr><th>日期</th><th>节次</th><th>班级</th><th>科目</th><th>场地</th><th>状态</th></tr>
             </thead>
             <tbody>
-              <tr v-for="p in l.affected_periods" :key="p.id">
+              <tr v-for="p in visiblePeriods(l)" :key="p.id">
                 <td>{{ withWeekday(p.date) }}</td>
                 <td>{{ p.period_name }}</td>
                 <td>{{ p.class_names }}</td>
@@ -297,11 +321,17 @@ function rangeText(l: LeaveRequest): string {
               </tr>
             </tbody>
           </table>
+          <n-button
+            v-if="l.affected_periods.length > PERIOD_PREVIEW" size="small" text type="primary"
+            data-testid="lv-affected-more" @click="togglePeriods(l)"
+          >
+            {{ expandedPeriods.has(l.id) ? '收起' : `展开全部(${l.affected_periods.length} 节)` }}
+          </n-button>
           <n-text depth="3">登记人:{{ l.created_by_name }}</n-text>
-        </n-space>
+            </n-space>
           </div>
-        </div>
-      </section>
+        </n-collapse-item>
+      </n-collapse>
 
       <!-- 2026-10-30 Jason 定:仪表板上的老师调课搬到这里,
         本页改名调课管理(请假 + 代课 + 调课都在这一页办)。

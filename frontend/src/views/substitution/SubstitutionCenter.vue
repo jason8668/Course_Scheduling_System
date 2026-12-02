@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import {
   NAlert, NButton, NButtonGroup, NCollapse, NCollapseItem, NDatePicker, NEmpty,
-  NSelect, NSpace, NSwitch, NTag, NText, useMessage,
+  NPagination, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/client'
 import { listSemesters } from '@/api/semesters'
@@ -66,6 +66,12 @@ const otherTypeOptions = computed(() => Object.entries(subTypes.value)
 
 const activeLeaves = computed(() =>
   leaves.value.filter((l) => l.status === 'registered' && l.affected_count > 0))
+// 二节假单卡默认只展开第一张有待处置的,其余折叠;换学期后重新取默认值。
+const expandedLeaves = ref<number[]>([])
+function initExpandedLeaves() {
+  const first = activeLeaves.value.find((l) => pendingOf(l).length > 0)
+  expandedLeaves.value = first ? [first.id] : []
+}
 const pendingOf = (l: LeaveRequest): AffectedPeriod[] =>
   l.affected_periods.filter((p) => p.status === 'pending')
 const resolvedOf = (l: LeaveRequest): AffectedPeriod[] =>
@@ -159,8 +165,11 @@ async function onSemesterChange(id: number) {
   ]
   patrolGradeSel.value = 'all'
   await reloadAll()
+  initExpandedLeaves()
+  logPage.value = 1
 }
 async function onDateChange() {
+  logPage.value = 1
   await Promise.all([reloadBoard(), reloadLog()])
 }
 
@@ -256,6 +265,15 @@ function printSlips(kind: 'swap' | 'substitute', ids: number[]) {
 // 筛选就是本页已选的日期:列表只含当天的纪录,印单按钮只印列表里还有效的调课/代课。
 const MAX_ROWS = 1000
 const logTruncated = computed(() => logEntries.value.length >= MAX_ROWS)
+// 三节当日纪录表分页:每页 10 行。印单按全量纪录算,不受分页影响。
+const LOG_PAGE_SIZE = 10
+const logPage = ref(1)
+const logPageCount = computed(() => Math.max(1, Math.ceil(logEntries.value.length / LOG_PAGE_SIZE)))
+const pagedLogEntries = computed(() => logEntries.value.slice(
+  (logPage.value - 1) * LOG_PAGE_SIZE, logPage.value * LOG_PAGE_SIZE))
+watch(logEntries, () => {
+  if (logPage.value > logPageCount.value) logPage.value = logPageCount.value
+})
 const logSwapIds = computed(() => logEntries.value
   .filter((e) => e.sub_type === 'swap' && e.status !== 'cancelled')
   .map((e) => e.affected_period_id))
@@ -517,30 +535,41 @@ async function assignSwap(
           <n-empty description="没有待处理的假单" />
         </div>
       </div>
-      <div v-else style="display: flex; flex-direction: column; gap: 12px">
-        <div v-for="l in activeLeaves" :key="l.id" class="ios-card">
-          <div class="ios-row">
-            <div class="ios-row-main">
-              <span class="ios-row-title">{{ l.teacher_name }} · {{ l.leave_type_label }}</span>
-              <span class="ios-row-sub" style="margin-left: 8px">{{ l.start_date }} ~ {{ l.end_date }}</span>
-              <span class="ios-chip-warn ios-chip" style="margin-left: 8px">待处理 {{ pendingOf(l).length }} 节</span>
+      <n-collapse
+        v-else v-model:expanded-names="expandedLeaves" class="ios-collapse"
+        data-testid="sc-leave-collapse"
+      >
+        <n-collapse-item
+          v-for="l in activeLeaves" :key="l.id" :name="l.id" data-testid="sc-leave-card"
+        >
+          <template #header>
+            <div class="ios-row" style="flex: 1; padding: 0">
+              <div class="ios-row-main">
+                <span class="ios-row-title">{{ l.teacher_name }} · {{ l.leave_type_label }}</span>
+                <span class="ios-row-sub" style="margin-left: 8px">{{ l.start_date }} ~ {{ l.end_date }}</span>
+                <span class="ios-chip-warn ios-chip" style="margin-left: 8px">待处理 {{ pendingOf(l).length }} 节</span>
+              </div>
             </div>
-            <n-button size="small" text type="primary" @click="openBatch(l)">
-              整批指派
-            </n-button>
-            <n-button
-              v-if="substituteIds(l).length" size="small" text type="primary"
-              @click="printSlips('substitute', substituteIds(l))"
-            >
-              印代课单
-            </n-button>
-            <n-button
-              v-if="swapIds(l).length" size="small" text type="primary"
-              @click="printSlips('swap', swapIds(l))"
-            >
-              印调课单
-            </n-button>
-          </div>
+          </template>
+          <template #header-extra>
+            <n-space size="small" @click.stop>
+              <n-button size="small" text type="primary" @click="openBatch(l)">
+                整批指派
+              </n-button>
+              <n-button
+                v-if="substituteIds(l).length" size="small" text type="primary"
+                @click="printSlips('substitute', substituteIds(l))"
+              >
+                印代课单
+              </n-button>
+              <n-button
+                v-if="swapIds(l).length" size="small" text type="primary"
+                @click="printSlips('swap', swapIds(l))"
+              >
+                印调课单
+              </n-button>
+            </n-space>
+          </template>
           <div v-if="batchLeaveId === l.id" style="padding: 10px 16px; border-top: 1px solid rgba(0,0,0,0.06)">
             <n-space align="center" :wrap="true">
               <n-select
@@ -700,8 +729,8 @@ async function assignSwap(
               </n-space>
             </n-collapse-item>
           </n-collapse>
-        </div>
-      </div>
+        </n-collapse-item>
+      </n-collapse>
     </section>
 
     <section class="ios-section" style="animation-delay: 120ms">
@@ -742,7 +771,7 @@ async function assignSwap(
               </tr>
             </thead>
             <tbody>
-              <tr v-for="e in logEntries" :key="e.affected_period_id" data-testid="log-row">
+              <tr v-for="e in pagedLogEntries" :key="e.affected_period_id" data-testid="log-row">
                 <td>{{ withWeekday(e.date) }}</td>
                 <td>{{ e.period_name }}</td>
                 <td>{{ e.class_names }}</td>
@@ -754,6 +783,10 @@ async function assignSwap(
               </tr>
             </tbody>
           </table>
+          <n-pagination
+            v-if="logPageCount > 1" v-model:page="logPage" :page-count="logPageCount"
+            size="small" data-testid="log-pagination" style="margin-top: 12px; justify-content: flex-end"
+          />
         </div>
       </div>
     </section>

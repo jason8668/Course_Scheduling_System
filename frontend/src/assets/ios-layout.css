@@ -191,3 +191,18 @@
     padding: 8px 8px;
   }
 }
+
+/* 折叠卡片:把 n-collapse-item 画成 ios-card 的样子(调代课中心二节、请假登记假单卡)。
+   一张卡一个 item,上下间距 12px;头与内容区共用卡片底色,默认只展开一张。 */
+.ios-collapse { display: flex; flex-direction: column; gap: 12px; }
+.ios-collapse .n-collapse-item {
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-radius: 16px;
+  border: none !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+.ios-collapse .n-collapse-item__header { padding: 10px 16px; }
+.ios-collapse .n-collapse-item__content-inner { padding: 0; }
