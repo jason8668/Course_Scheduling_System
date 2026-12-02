@@ -15,6 +15,9 @@ import {
 import type {
   ActualDay, NamedBrief, PublicSemester, PublishedTimetable,
 } from '@/api/timetables'
+import {
+  dateStrToTs, filterWeekChanges, summarizeWeekOverview, weekRangeFor,
+} from '@/utils/timetableWeek'
 import { dutyNameForDate, dutyNameForWeekday, getDutyRoster } from '@/api/duty'
 import type { DutyRoster } from '@/api/duty'
 import {
@@ -110,6 +113,69 @@ const actualSlots = computed(() => {
   const roomName = data.value?.rooms.find((r) => r.id === roomId.value)?.name
   return roomName ? slots.filter((s) => s.room_name === roomName) : []
 })
+
+// ── 周课表两栏(2026-12-02):左栏本周概览只用已拿到的数据;
+// 右栏本周异动拉本周一到周五的实际课表。只在周课表模式显示。──
+const currentSemester = computed(() =>
+  semesters.value.find((s) => s.id === sid.value) ?? null)
+/** 本周概览:总节数与各科节数按 span 计,单双周只计本周生效的。 */
+const overview = computed(() =>
+  summarizeWeekOverview(
+    shownEntries.value,
+    currentSemester.value?.current_week_parity ?? null,
+  ))
+const weekDays = ref<ActualDay[] | null>(null)
+const weekRange = ref<{ from: string; to: string } | null>(null)
+const weekLoading = ref(false)
+const weekError = ref(false)
+let weekReq = 0
+async function loadWeekChanges() {
+  if (mode.value !== 'week' || sid.value === null || !data.value
+    || data.value.semester_id !== sid.value) return
+  const req = ++weekReq
+  weekRange.value = weekRangeFor(new Date())
+  weekLoading.value = true
+  weekError.value = false
+  try {
+    const days = await getActualTimetable(
+      sid.value, weekRange.value.from, weekRange.value.to,
+    )
+    if (req !== weekReq) return
+    weekDays.value = days
+  } catch {
+    if (req !== weekReq) return
+    weekError.value = true
+    weekDays.value = null
+  } finally {
+    if (req === weekReq) weekLoading.value = false
+  }
+}
+const changeRoomName = computed(() =>
+  data.value?.rooms.find((r) => r.id === roomId.value)?.name ?? null)
+const weekChanges = computed(() => {
+  const days = weekDays.value
+  if (!days || days.length === 0) return []
+  return filterWeekChanges(days, {
+    view: view.value,
+    classId: classId.value,
+    teacherId: teacherId.value,
+    roomName: changeRoomName.value,
+  })
+})
+const weekOutOfSemester = computed(() =>
+  weekDays.value !== null && weekDays.value.length > 0
+  && weekDays.value.every((d) => !d.published))
+const weekRangeText = computed(() =>
+  weekRange.value ? `${weekRange.value.from.slice(5)} ~ ${weekRange.value.to.slice(5)}` : '')
+function jumpToChangeDay(date: string) {
+  mode.value = 'day'
+  actualDateTs.value = dateStrToTs(date)
+}
+// 视角/目标/学期变了就重拉本周异动(data 也在依赖里:load() 换学期后
+// classId 可能不变,靠 data 换对象触发)。
+watch([mode, sid, view, classId, teacherId, roomId, data], () => {
+  if (mode.value === 'week') void loadWeekChanges()
+})
 const actualDuty = computed(() => {
   if (!actualDay.value) return ''
   return dutyNameForDate(dutyRoster.value, actualDay.value.date, actualDay.value.weekday) ?? ''
@@ -168,6 +234,7 @@ const roomOptions = computed(() =>
 
 async function load(id: number) {
   sid.value = id
+  weekDays.value = null
   ;[data.value, me.value, dutyRoster.value] = await Promise.all([
     getPublishedTimetable(id), getMyTeacher(id), getDutyRoster(id).catch(() => null),
   ])
@@ -382,73 +449,236 @@ const entries = computed<GridEntry[]>(() => {
             </n-radio-button>
           </n-radio-group>
         </div>
-        <div class="ios-card">
-          <div class="ios-card-body">
-        <n-empty v-if="periods.length === 0" description="此学期尚无节次表" />
-        <TimetableGrid
-          v-else
-          :periods="periods" :num-weekdays="numWeekdays" :entries="entries" :density="density" readonly
-        />
-        <!-- 值日行一直画:没排轮值时 dutyText 为空,之前 v-if 把整行藏掉,
-          看起来就像「值日信息没有写进去」;现在没排就明写尚未安排。 -->
-        <n-text depth="3" style="font-size: 13px" data-testid="tq-duty">
-          行政值日: {{ dutyText || '尚未安排（请管理员在系统管理页排每周轮值）' }}
-        </n-text>
+        <div class="tq-week-layout">
+          <div class="tq-grid-center">
+            <div class="ios-card">
+              <div class="ios-card-body">
+                <n-empty v-if="periods.length === 0" description="此学期尚无节次表" />
+                <TimetableGrid
+                  v-else
+                  :periods="periods" :num-weekdays="numWeekdays" :entries="entries" :density="density" readonly
+                />
+              </div>
+            </div>
           </div>
+          <aside class="tq-rail tq-rail-left" data-testid="tq-rail-overview">
+            <div class="ios-card">
+              <div class="ios-card-body">
+                <div class="tq-rail-title">本周概览</div>
+                <div class="ios-row" data-testid="tq-overview-total">
+                  <div class="ios-row-main">
+                    <div class="ios-row-title">本周共 {{ overview.total }} 节</div>
+                    <div v-if="currentSemester?.current_week_parity" class="ios-row-sub">
+                      本周{{ currentSemester.current_week_parity === 'odd' ? '单周' : '双周' }}
+                    </div>
+                    <div v-else class="ios-row-sub">单双周课按 1 节计</div>
+                  </div>
+                </div>
+                <div v-for="r in overview.bySubject" :key="r.subject" class="ios-row">
+                  <div class="ios-row-main">
+                    <div class="ios-row-title">{{ r.subject }}</div>
+                  </div>
+                  <span>{{ r.count }} 节</span>
+                </div>
+                <template v-if="view === 'class'">
+                  <div class="tq-rail-sub">任课老师</div>
+                  <div v-for="r in overview.teachersBySubject" :key="r.subject" class="ios-row">
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">{{ r.subject }}</div>
+                      <div class="ios-row-sub">{{ r.teachers.join('、') }}</div>
+                    </div>
+                  </div>
+                </template>
+                <template v-else-if="view === 'teacher'">
+                  <div class="tq-rail-sub">所教班级</div>
+                  <div v-for="r in overview.classesTaught" :key="r.className" class="ios-row">
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">{{ r.className }}</div>
+                      <div class="ios-row-sub">{{ r.subjects.join('、') }}</div>
+                    </div>
+                    <span>{{ r.count }} 节</span>
+                  </div>
+                </template>
+                <template v-else>
+                  <div class="tq-rail-sub">场地使用</div>
+                  <div v-for="r in overview.classesTaught.slice(0, 5)" :key="r.className" class="ios-row">
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">{{ r.className }}</div>
+                    </div>
+                    <span>{{ r.count }} 节</span>
+                  </div>
+                  <div v-if="overview.classesTaught.length > 5" class="ios-row-sub">
+                    另有 {{ overview.classesTaught.length - 5 }} 个班
+                  </div>
+                </template>
+              </div>
+            </div>
+          </aside>
+          <aside class="tq-rail tq-rail-right" data-testid="tq-rail-changes">
+            <div class="ios-card">
+              <div class="ios-card-body">
+                <div class="tq-rail-title">
+                  本周异动 <span v-if="weekRangeText" class="tq-rail-range">{{ weekRangeText }}</span>
+                </div>
+                <n-text v-if="weekLoading">加载中…</n-text>
+                <n-text v-else-if="weekError">异动加载失败,下次打开再试。</n-text>
+                <n-text v-else-if="weekOutOfSemester">这周不在学期内,暂无实际课表。</n-text>
+                <n-text v-else-if="!weekChanges.length" data-testid="tq-changes-empty">
+                  这周没有调代课和特殊日,全部按模板上课。
+                </n-text>
+                <template v-else>
+                  <div
+                    v-for="c in weekChanges" :key="`${c.date}-${c.period_no}-${c.className}`"
+                    class="ios-row tq-change-row" data-testid="tq-change-row"
+                    @click="jumpToChangeDay(c.date)"
+                  >
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">
+                        周{{ ['一', '二', '三', '四', '五', '六', '日'][c.weekday - 1] }} {{ c.date.slice(5) }} · 第{{ c.period_no }}节 {{ c.subject }}
+                      </div>
+                      <div class="ios-row-sub">
+                        {{ view === 'class' ? c.teacherNames.join('、') || '—' : c.className }}
+                        <span v-if="c.roomName"> · {{ c.roomName }}</span>
+                        <span v-if="c.note"> · {{ c.note }}</span>
+                      </div>
+                    </div>
+                    <n-tag :type="(ORIGIN_TAG[c.origin] ?? 'default') as never" size="small">
+                      {{ ORIGIN_LABELS[c.origin] ?? c.origin }}
+                    </n-tag>
+                  </div>
+                </template>
+                <div class="tq-rail-sub">打印 / 导出</div>
+                <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+                  <n-text depth="3" style="font-size: 13px">导出目前课表:</n-text>
+                  <n-button-group>
+                    <n-button
+                      size="small" :disabled="targetId === null || exporting"
+                      data-testid="export-xlsx" @click="onExport('xlsx')"
+                    >
+                      Excel
+                    </n-button>
+                    <n-button
+                      size="small" :loading="exporting" :disabled="targetId === null"
+                      data-testid="export-pdf" @click="onExport('pdf')"
+                    >
+                      PDF
+                    </n-button>
+                    <n-button
+                      size="small" :loading="exporting" :disabled="targetId === null"
+                      data-testid="export-png" @click="onExport('png')"
+                    >
+                      PNG
+                    </n-button>
+                  </n-button-group>
+                  <n-button
+                    size="small" type="primary" ghost :disabled="targetId === null"
+                    data-testid="tq-print" @click="openPrint"
+                  >
+                    打印课表
+                  </n-button>
+                </div>
+                <div
+                  v-if="canManage && batchView"
+                  style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px"
+                >
+                  <n-text depth="3" style="font-size: 13px">{{ batchLabel }}:</n-text>
+                  <n-button
+                    size="small" :disabled="exporting" data-testid="export-school"
+                    @click="onExportAll('school')"
+                  >
+                    总表 Excel
+                  </n-button>
+                  <n-button
+                    size="small" :disabled="exporting" data-testid="export-batch"
+                    @click="onExportAll('batch')"
+                  >
+                    批次 zip
+                  </n-button>
+                  <n-text depth="3" style="font-size: 12px">
+                    {{ batchView === 'teacher' ? '每位在职教师一张(含没排到课的)' : '每班一张' }}
+                  </n-text>
+                </div>
+                <div class="tq-rail-sub">图例</div>
+                <n-space size="small" :wrap="true">
+                  <n-tag
+                    v-for="(label, origin) in ORIGIN_LABELS" :key="origin"
+                    :type="(ORIGIN_TAG[origin] ?? 'default') as never" size="small"
+                  >
+                    {{ label }}
+                  </n-tag>
+                </n-space>
+                <div class="tq-rail-sub">行政值日</div>
+                <!-- 值日行一直画:没排轮值时 dutyText 为空,之前 v-if 把整行藏掉,
+                  看起来就像「值日信息没有写进去」;现在没排就明写尚未安排。 -->
+                <n-text depth="3" style="font-size: 13px" data-testid="tq-duty">
+                  {{ dutyText || '尚未安排（请管理员在系统管理页排每周轮值）' }}
+                </n-text>
+              </div>
+            </div>
+          </aside>
         </div>
       </section>
-      <n-space align="center" :wrap="true" size="large" style="margin-top: 16px">
-        <span style="font-size: 13px; font-weight: 600; color: rgba(60,60,67,0.6)">四 · 打印 / 导出</span>
-        <n-text depth="3" style="font-size: 13px">导出目前课表:</n-text>
-        <n-button-group>
-          <n-button
-            size="small" :disabled="targetId === null || exporting"
-            data-testid="export-xlsx" @click="onExport('xlsx')"
-          >
-            Excel
-          </n-button>
-          <n-button
-            size="small" :loading="exporting" :disabled="targetId === null"
-            data-testid="export-pdf" @click="onExport('pdf')"
-          >
-            PDF
-          </n-button>
-          <n-button
-            size="small" :loading="exporting" :disabled="targetId === null"
-            data-testid="export-png" @click="onExport('png')"
-          >
-            PNG
-          </n-button>
-        </n-button-group>
-        <n-button
-          size="small" type="primary" ghost :disabled="targetId === null"
-          data-testid="tq-print" @click="openPrint"
-        >
-          打印课表
-        </n-button>
-      </n-space>
-      <n-space align="center" :wrap="true" size="large">
-        <template v-if="canManage && batchView">
-          <n-text depth="3" style="font-size: 13px">{{ batchLabel }}:</n-text>
-          <n-button
-            size="small" :disabled="exporting" data-testid="export-school"
-            @click="onExportAll('school')"
-          >
-            总表 Excel
-          </n-button>
-          <n-button
-            size="small" :disabled="exporting" data-testid="export-batch"
-            @click="onExportAll('batch')"
-          >
-            批次 zip
-          </n-button>
-          <n-text depth="3" style="font-size: 12px">
-            {{ batchView === 'teacher' ? '每位在职教师一张(含没排到课的)' : '每班一张' }}
-          </n-text>
-        </template>
-      </n-space>
-
       <n-text depth="3" style="font-size: 12px">课表为唯读查看;如有异动请洽教学组。</n-text>
     </template>
   </div>
 </template>
+
+<style scoped>
+/* 周课表三栏(2026-12-02):左栏 260px | 格子居中 | 右栏 260px。
+   三栏要放得下,内容区至少约 1060px(两栏 552 + 紧凑 5 天格子最小 508),
+   对应视口约 1400px;低于 1400px 改单列,格子在上、两栏在下。
+   1400px 与项目 768px 移动端断点不冲突(窄屏仍是抽屉菜单)。 */
+.tq-week-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: start;
+}
+.tq-grid-center {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+.tq-rail-left {
+  grid-column: 1;
+  grid-row: 1;
+}
+.tq-rail-right {
+  grid-column: 3;
+  grid-row: 1;
+}
+.tq-rail {
+  min-width: 0;
+}
+.tq-rail-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.tq-rail-range {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(60, 60, 67, 0.6);
+}
+.tq-rail-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(60, 60, 67, 0.6);
+  margin: 16px 0 8px;
+}
+.tq-change-row {
+  cursor: pointer;
+}
+@media (max-width: 1400px) {
+  .tq-week-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tq-grid-center,
+  .tq-rail-left,
+  .tq-rail-right {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+</style>
