@@ -48,6 +48,19 @@ const teacherId = ref<number | null>(null)
 const roomId = ref<number | null>(null)
 const exporting = ref(false)
 
+// 周课表密度(2026-12-02):紧凑默认,舒适为原来尺寸;选择记 localStorage。
+function readDensity(): 'compact' | 'comfortable' {
+  try {
+    return localStorage.getItem('tg-density') === 'comfortable' ? 'comfortable' : 'compact'
+  } catch {
+    return 'compact'
+  }
+}
+const density = ref<'compact' | 'comfortable'>(readDensity())
+watch(density, (v) => {
+  try { localStorage.setItem('tg-density', v) } catch { /* 忽略 */ }
+})
+
 // 实际课表模式:周课表是模板,某天实际是叠加了特殊日、请假代课、老师调课、放假后的那天真课表。
 const mode = ref<'week' | 'day'>('week')
 const router = useRouter()
@@ -360,13 +373,21 @@ const entries = computed<GridEntry[]>(() => {
       <section v-else class="ios-section" data-testid="tq-grid">
         <div class="ios-section-title" style="padding-left: 0">
           <span>三 · 查看</span>
+          <n-radio-group v-model:value="density" size="small" data-testid="tg-density">
+            <n-radio-button value="compact">
+              紧凑
+            </n-radio-button>
+            <n-radio-button value="comfortable">
+              舒适
+            </n-radio-button>
+          </n-radio-group>
         </div>
         <div class="ios-card">
           <div class="ios-card-body">
         <n-empty v-if="periods.length === 0" description="此学期尚无节次表" />
         <TimetableGrid
           v-else
-          :periods="periods" :num-weekdays="numWeekdays" :entries="entries" readonly
+          :periods="periods" :num-weekdays="numWeekdays" :entries="entries" :density="density" readonly
         />
         <!-- 值日行一直画:没排轮值时 dutyText 为空,之前 v-if 把整行藏掉,
           看起来就像「值日信息没有写进去」;现在没排就明写尚未安排。 -->

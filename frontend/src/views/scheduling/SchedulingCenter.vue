@@ -440,11 +440,10 @@ watch(assignmentGrades, (gs) => {
   if (gradeTab.value === undefined || !gs.includes(gradeTab.value)) gradeTab.value = gs[0]
 })
 // ── 配课二级筛选(Jason 2026-11-04:年级 tab 下还是很多笔)──
-// 年级 tab 之下再按班级、科目筛,两个条件可叠加;选项只取当前年级 tab 内
-// 的配课(跑班群组按其成员班级归属,跨年级成员不进本年级的班级选项)。
-// 切年级 tab 时筛选复位;选项消失的旧值自动清空,避免筛出空表还挂着
-// 一个选不中的值;筛后笔数变化时在筛选行显示共几笔,筛空时给空提示。
-const filterClassId = ref<number | null>(null)
+// 年级 tab 之下再按班级分 tab、按科目下拉筛,两个条件可叠加;选项只取
+// 当前年级 tab 内的配课(跑班群组按其成员班级归属,跨年级成员不进本年级
+// 的班级选项)。切年级 tab 时筛选复位;选项消失的旧值自动清空,避免筛出
+// 空表还挂着一个选不中的值;筛后笔数变化时在筛选行显示共几笔,筛空时给空提示。
 const filterSubjectId = ref<number | null>(null)
 const tabClassOptions = computed(() => {
   const seen = new Map<number, { label: string; value: number }>()
@@ -456,6 +455,31 @@ const tabClassOptions = computed(() => {
   }
   return [...seen.values()].sort((x, y) => x.value - y.value)
 })
+// ── 配课班级 tab(2026-12-02:年级 tab 下还是很多笔,改按班级分 tab)──
+// 默认选中该年级第一个班(约 14 行),「全部」保留全列;'all' = 全部班级。
+// 切年级 tab 时复位到新年级第一个班;选项消失的旧值自动清空。
+const classTab = ref<number | 'all'>('all')
+const classTabId = computed(() => (classTab.value === 'all' ? null : classTab.value))
+// 该年级各班的配课笔数(写在班级 tab 的 label 里)
+const classTabCounts = computed(() => {
+  const m = new Map<number, number>()
+  for (const a of tabAssignments.value) {
+    for (const c of a.scheduling_unit.classes) {
+      if (gradeTab.value !== undefined && c.grade !== gradeTab.value) continue
+      m.set(c.id, (m.get(c.id) ?? 0) + 1)
+    }
+  }
+  return m
+})
+// ── 一节功能 tab(2026-12-02):配课列表 | 单双周组 | 跑班群组 | 负荷──
+// 单双周组、跑班群组只在有数据时出现;对应的数据被删空时自动回配课列表。
+const assignTab = ref<'list' | 'alternate' | 'group' | 'load'>('list')
+watch(alternates, (alts) => {
+  if (assignTab.value === 'alternate' && !alts.length) assignTab.value = 'list'
+})
+watch(groups, (gs) => {
+  if (assignTab.value === 'group' && !gs.length) assignTab.value = 'list'
+})
 const tabSubjectOptions = computed(() => {
   const seen = new Map<number, { label: string; value: number }>()
   for (const a of tabAssignments.value) {
@@ -465,11 +489,17 @@ const tabSubjectOptions = computed(() => {
 })
 const filteredAssignments = computed(() =>
   tabAssignments.value.filter((a) =>
-    (filterClassId.value === null || a.scheduling_unit.classes.some((c) => c.id === filterClassId.value)) &&
+    (classTabId.value === null || a.scheduling_unit.classes.some((c) => c.id === classTabId.value)) &&
     (filterSubjectId.value === null || a.subject.id === filterSubjectId.value)))
-watch(gradeTab, () => { filterClassId.value = null; filterSubjectId.value = null })
+watch(gradeTab, () => {
+  filterSubjectId.value = null
+  // 切年级默认选中该年级第一个班;没班时回「全部」。
+  classTab.value = tabClassOptions.value[0]?.value ?? 'all'
+})
 watch(tabClassOptions, (opts) => {
-  if (filterClassId.value !== null && !opts.some((o) => o.value === filterClassId.value)) filterClassId.value = null
+  if (classTab.value !== 'all' && !opts.some((o) => o.value === classTab.value)) {
+    classTab.value = opts[0]?.value ?? 'all'
+  }
 })
 watch(tabSubjectOptions, (opts) => {
   if (filterSubjectId.value !== null && !opts.some((o) => o.value === filterSubjectId.value)) filterSubjectId.value = null
@@ -535,7 +565,7 @@ function openCreate() {
   // 老师下拉直接按该科目过滤,不用在表单里再选一次科目。
   form.value = {
     ...emptyForm(),
-    class_id: filterClassId.value,
+    class_id: classTabId.value,
     subject_id: filterSubjectId.value,
   }
   formShow.value = true
@@ -1004,10 +1034,10 @@ onUnmounted(() => {
       <div class="ios-section-title">
         <span>一 · 配课</span>
         <n-space>
-          <n-button size="small" text type="primary" @click="openCreate">
+          <n-button v-if="assignTab === 'list'" size="small" text type="primary" @click="openCreate">
             新增配课
           </n-button>
-          <n-button size="small" text type="primary" @click="openGroup">
+          <n-button v-if="assignTab === 'group'" size="small" text type="primary" @click="openGroup">
             新建跑班群组
           </n-button>
           <n-button size="small" text type="primary" data-testid="sync-teacher-subjects" @click="onSyncTeacherSubjects">
@@ -1018,18 +1048,30 @@ onUnmounted(() => {
       <div class="ios-card">
         <n-empty v-if="!assignments.length" description="尚无配课，先新增配课" style="padding: 24px 0" />
         <template v-else>
-          <n-tabs v-model:value="gradeTab" type="line" animated>
-            <n-tab-pane
-              v-for="g in assignmentGrades" :key="g" :name="g"
-              :tab="`${gradeLabel(g)}（${gradeAssignmentCount(g)}）`"
-            />
+          <n-tabs v-model:value="assignTab" type="line" animated>
+            <n-tab-pane name="list" tab="配课列表" />
+            <n-tab-pane v-if="alternates.length" name="alternate" tab="单双周组" />
+            <n-tab-pane v-if="groups.length" name="group" tab="跑班群组" />
+            <n-tab-pane name="load" tab="负荷" />
           </n-tabs>
-          <div style="display: flex; gap: 8px; padding: 10px 16px; flex-wrap: wrap; align-items: center">
-            <n-select
-              v-model:value="filterClassId" :options="tabClassOptions" placeholder="全部班级"
-              clearable size="small" style="width: 160px" data-testid="filter-class"
-            />
-            <n-select
+          <template v-if="assignTab === 'list'">
+            <n-tabs v-model:value="gradeTab" type="line" animated>
+              <n-tab-pane
+                v-for="g in assignmentGrades" :key="g" :name="g"
+                :tab="`${gradeLabel(g)}（${gradeAssignmentCount(g)}）`"
+              />
+            </n-tabs>
+            <div data-testid="assign-class-tabs" style="padding: 0 16px">
+              <n-tabs v-model:value="classTab" type="line" size="small" animated>
+                <n-tab-pane name="all" tab="全部" />
+                <n-tab-pane
+                  v-for="o in tabClassOptions" :key="o.value" :name="o.value"
+                  :tab="`${o.label}(${classTabCounts.get(o.value) ?? 0})`"
+                />
+              </n-tabs>
+            </div>
+            <div style="display: flex; gap: 8px; padding: 10px 16px; flex-wrap: wrap; align-items: center">
+              <n-select
               v-model:value="filterSubjectId" :options="tabSubjectOptions" placeholder="全部科目"
               clearable size="small" style="width: 160px" data-testid="filter-subject"
             />
@@ -1067,8 +1109,9 @@ onUnmounted(() => {
               </span>
             </div>
           </div>
-        </template>
-        <div v-if="alternates.length" style="padding: 10px 16px; border-top: 1px solid rgba(0,0,0,0.06)">
+          </template>
+          <template v-else-if="assignTab === 'alternate'">
+            <div style="padding: 10px 16px">
           <div class="ios-row-sub" style="margin-bottom: 6px">
             单双周组（同一格隔周轮流）
           </div>
@@ -1103,8 +1146,10 @@ onUnmounted(() => {
               建立单双周组
             </n-button>
           </n-space>
-        </div>
-        <div v-if="groups.length" style="padding: 10px 16px; border-top: 1px solid rgba(0,0,0,0.06)">
+            </div>
+          </template>
+          <template v-else-if="assignTab === 'group'">
+            <div style="padding: 10px 16px">
           <div class="ios-row-sub" style="margin-bottom: 6px">
             跑班群组
           </div>
@@ -1126,10 +1171,11 @@ onUnmounted(() => {
               </n-popconfirm>
             </n-space>
           </n-space>
-        </div>
-        <n-collapse style="padding: 0 16px 8px">
-          <n-collapse-item title="教师 / 班级负荷" name="loads">
-            <n-space vertical size="small">
+            </div>
+          </template>
+          <template v-else-if="assignTab === 'load'">
+            <div style="padding: 10px 16px">
+              <n-space vertical size="small">
               <div>
                 <div class="ios-row-sub" style="margin-bottom: 4px">
                   教师
@@ -1152,9 +1198,10 @@ onUnmounted(() => {
                   </n-text>
                 </n-space>
               </div>
-            </n-space>
-          </n-collapse-item>
-        </n-collapse>
+              </n-space>
+            </div>
+          </template>
+        </template>
       </div>
     </section>
 

@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   dragging?: DragData | null // 父层告知目前拖曳中的内容(供 check feedback)
   feedback?: DropFeedback | null // 父层回填的可放/冲突判定
   highlightWeekday?: number | null // 高亮的星期列(1=周一…7=周日),如「今天」;null 不高亮
+  density?: 'compact' | 'comfortable' // 格子密度(2026-12-02):compact 紧凑(默认),comfortable 为原来尺寸
 }>(), {
   entries: () => [],
   numWeekdays: undefined,
@@ -17,6 +18,7 @@ const props = withDefaults(defineProps<{
   dragging: null,
   feedback: null,
   highlightWeekday: null,
+  density: 'compact',
 })
 
 const emit = defineEmits<{
@@ -33,6 +35,10 @@ const weekdays = computed(() => {
   const max = props.numWeekdays ?? Math.max(5, ...props.periods.map((p) => p.weekday))
   return Array.from({ length: max }, (_, i) => i + 1)
 })
+// 格子密度:compact 把列宽封顶、不再拉满整页;comfortable 为原来尺寸。
+const gridStyle = computed(() => (props.density === 'compact'
+  ? { gridTemplateColumns: `76px repeat(${weekdays.value.length}, minmax(84px, 112px))`, gap: '3px' }
+  : { gridTemplateColumns: `92px repeat(${weekdays.value.length}, minmax(88px, 1fr))`, gap: '4px' }))
 const periodNos = computed(() =>
   [...new Set(props.periods.map((p) => p.period_no))].sort((a, b) => a - b))
 
@@ -178,8 +184,8 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
 </script>
 
 <template>
-  <div class="tg-wrap">
-    <div class="tg-grid" :style="{ gridTemplateColumns: `92px repeat(${weekdays.length}, minmax(88px, 1fr))` }">
+  <div class="tg-wrap" :class="props.density === 'compact' ? 'is-compact' : 'is-comfortable'">
+    <div class="tg-grid" :style="gridStyle">
       <div class="tg-corner" :style="{ gridColumn: '1', gridRow: '1' }" />
       <div
         v-for="w in weekdays" :key="`h${w}`" class="tg-head"
@@ -221,6 +227,12 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
                   <span class="tg-week-tag">{{ x.week }}</span>
                   <span class="tg-subject">{{ x.subject }}</span>
                   <span v-if="x.teacher" class="tg-teacher">{{ x.teacher }}</span>
+                </div>
+              </template>
+              <template v-else-if="props.density === 'compact'">
+                <div class="tg-subject">{{ entryAt(w, p)!.subject }}</div>
+                <div v-if="entryAt(w, p)!.teacher || entryAt(w, p)!.room" class="tg-teacher">
+                  {{ [entryAt(w, p)!.teacher, entryAt(w, p)!.room].filter(Boolean).join(' · ') }}
                 </div>
               </template>
               <template v-else>
@@ -292,4 +304,17 @@ function onCellDrop(w: number, p: number, ev: DragEvent) {
   font-size: 11px; font-weight: 700; border-radius: 3px; padding: 0 3px;
   background: rgba(24, 160, 88, 0.22);
 }
+/* ── 紧凑密度(2026-12-02):列宽封顶居中,不再拉满整页 ── */
+.tg-wrap.is-compact .tg-grid { justify-content: center; }
+.tg-wrap.is-compact .tg-head { padding: 4px; }
+.tg-wrap.is-compact .tg-period { padding: 4px; }
+.tg-wrap.is-compact .tg-period-name { font-size: 12px; }
+.tg-wrap.is-compact .tg-period-time { font-size: 10px; }
+.tg-wrap.is-compact .tg-cell { min-height: 44px; }
+.tg-wrap.is-compact .tg-card { padding: 3px 5px; }
+.tg-wrap.is-compact .tg-subject { font-size: 12px; }
+.tg-wrap.is-compact .tg-teacher { font-size: 11px; }
+.tg-wrap.is-compact .tg-week-tag { font-size: 10px; }
+/* 紧凑列宽 112px:锁图示改跟在科目后,不再绝对定位压住科目字 */
+.tg-wrap.is-compact .tg-lock { position: static; float: right; margin-left: 4px; }
 </style>

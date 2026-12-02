@@ -107,4 +107,27 @@ describe('TimetableGrid', () => {
     expect(lines[0].text()).toBe('单生科甲师')
     expect(lines[1].text()).toBe('双资科乙师')
   })
+
+  it('默认紧凑:列宽封顶(76px/112px);comfortable 恢复原来尺寸', () => {
+    const compact = mount(TimetableGrid, { props: { periods, entries } })
+    expect(compact.find('.tg-wrap').classes()).toContain('is-compact')
+    expect(compact.find('.tg-grid').attributes('style')).toContain('76px')
+    expect(compact.find('.tg-grid').attributes('style')).toContain('minmax(84px, 112px)')
+    const comfortable = mount(TimetableGrid, { props: { periods, entries, density: 'comfortable' } })
+    expect(comfortable.find('.tg-wrap').classes()).toContain('is-comfortable')
+    expect(comfortable.find('.tg-grid').attributes('style')).toContain('92px')
+    expect(comfortable.find('.tg-grid').attributes('style')).toContain('minmax(88px, 1fr)')
+  })
+
+  it('紧凑模式老师+场地拼一行;舒适模式分两行', () => {
+    const withRoom: GridEntry[] = [
+      { id: 5, weekday: 1, period_no: 1, subject: '国文', teacher: '王师', room: '201' },
+    ]
+    const compact = mount(TimetableGrid, { props: { periods, entries: withRoom } })
+    expect(cell(compact, 1, 1).text()).toContain('王师 · 201')
+    expect(cell(compact, 1, 1).find('.tg-room').exists()).toBe(false)
+    const comfortable = mount(TimetableGrid, { props: { periods, entries: withRoom, density: 'comfortable' } })
+    expect(cell(comfortable, 1, 1).find('.tg-teacher').text()).toBe('王师')
+    expect(cell(comfortable, 1, 1).find('.tg-room').text()).toBe('201')
+  })
 })
