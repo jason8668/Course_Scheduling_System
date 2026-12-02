@@ -4,8 +4,8 @@ import {
   NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch, NTabPane, NTabs, NText, useMessage,
 } from 'naive-ui'
 import { classLabel } from '@/utils/labels'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
 import SpecialDaySection from '@/components/scheduling/SpecialDaySection.vue'
 import WorkdayCopySection from '@/components/scheduling/WorkdayCopySection.vue'
@@ -23,6 +23,7 @@ import { listClassUnits, listRooms, listSubjects, listTeachers, ROOM_TYPE_LABELS
 import type { ClassUnit, Room, RoomType, Subject, Teacher } from '@/api/basedata'
 import { getSemester, listSemesters } from '@/api/semesters'
 import type { PeriodTable, SemesterListItem } from '@/api/semesters'
+import { useSemesterStore } from '@/stores/semester'
 import {
   STATUS_LABELS, checkConflict, checkTimetable, conflictText, createTimetable, deleteEntry,
   deleteTimetable, duplicateTimetable, getClassPeriodTable, getPublishedTimetable, getTimetable,
@@ -43,10 +44,17 @@ import type {
 import { gradeLabel } from '@/api/substitutionLog'
 
 const message = useMessage()
+const router = useRouter()
+const route = useRoute()
 
 // ── 共享学期上下文 ──
+const semesterStore = useSemesterStore()
 const semesters = ref<SemesterListItem[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store;本页切学期,其他页下次进时跟著走。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
 const assignments = ref<Assignment[]>([])
 const classes = ref<ClassUnit[]>([])
 const teachers = ref<Teacher[]>([])
@@ -66,8 +74,6 @@ const numWeekdays = ref(5)
 
 const semesterOptions = computed(() => semesters.value.map((s) => ({ label: s.label, value: s.id })))
 const draftOptions = computed(() => drafts.value.map((d) => ({ label: d.name, value: d.id })))
-const draftOnlyOptions = computed(() =>
-  drafts.value.filter((d) => d.status === 'draft').map((d) => ({ label: d.name, value: d.id })))
 const classOptions = computed(() =>
   classes.value.map((c) => ({ label: classLabel(c), value: c.id })))
 // 班名按名映射回年级+班名全称(同学期班名唯一,按名找得到);找不到时原样显示。
@@ -126,13 +132,14 @@ async function loadSemester(id: number) {
   defaultTable.value = sem.period_tables.find((p) => p.is_default) ?? sem.period_tables[0] ?? null
   drafts.value = await listTimetables(id)
   if (drafts.value.length === 0) {
+    // 本学期一份草稿都没有:自动建「草稿A」,免得自动排课无从下手(W2)
     const created = await createTimetable(id, '草稿A')
     drafts.value = await listTimetables(id)
     ttId.value = created.id
   } else {
-    ttId.value = drafts.value[0].id
+    // 手动格与自动排课共用同一份「当前草稿」(W3):优先选一份草稿状态的
+    ttId.value = drafts.value.find((d) => d.status === 'draft')?.id ?? drafts.value[0].id
   }
-  sourceId.value = drafts.value.find((d) => d.status === 'draft')?.id ?? null
   classId.value = cs[0]?.id ?? null
   teacherId.value = ts[0]?.id ?? null
   roomId.value = rs[0]?.id ?? null
@@ -668,7 +675,6 @@ const check = ref<PreflightReport | null>(null)
 const job = ref<SolveJob | null>(null)
 const history = ref<SolveJob[]>([])
 const relaxable = ref<RelaxableOption[]>([])
-const sourceId = ref<number | null>(null)
 const minutes = ref(5)
 const allowPartial = ref(false)
 const relax = ref<string[]>([])
@@ -685,6 +691,10 @@ function stopPolling() {
 }
 const isActive = (j: SolveJob) => j.status === 'queued' || j.status === 'running'
 const running = computed(() => !!job.value && isActive(job.value))
+// 当前草稿:手动格与自动排课共用,全页只有一个选择器(在页顶,W3)
+const currentDraft = computed(() => drafts.value.find((d) => d.id === ttId.value) ?? null)
+const currentIsDraft = computed(() => currentDraft.value?.status === 'draft')
+const canStartAuto = computed(() => !running.value && !starting.value && currentIsDraft.value)
 function jobLabel(j: SolveJob): string {
   if (isActive(j) && j.phase === 'explaining') return '定位无解原因中'
   return ({ queued: '排队中', running: '排课中', finished: '已完成', failed: '失败', cancelled: '已取消' } as Record<string, string>)[j.status] ?? j.status
@@ -736,12 +746,41 @@ async function poll() {
     if (job.value.status === 'finished') await switchToResultDraft()
   }
 }
+// 前置检查报错直达修复点(W5):教师类去开学建置教师 tab,配课类直开一节的编辑弹窗;
+// 其他类型(班级超载、群组结构、场地供给等)没有单一修复点,不给链接。
+function issueFixLabel(i: PreflightIssue): string | null {
+  if (i.subject_type === 'teacher'
+    && (i.code === 'teacher_overload' || i.code === 'teacher_over_hours')) return '去修改'
+  if (i.subject_type === 'assignment'
+    && assignments.value.some((a) => a.id === i.subject_id)) return '去修改'
+  return null
+}
+function onIssueFix(i: PreflightIssue) {
+  if (i.subject_type === 'teacher') {
+    // 超载去时段规则,超课时去改基本课时(教师编辑弹窗)
+    const open = i.code === 'teacher_overload' ? 'rules' : 'edit'
+    void router.push({
+      name: 'setup-flow',
+      query: {
+        ...(sid.value ? { semester: String(sid.value) } : {}),
+        tab: 'teachers', teacher: String(i.subject_id), open,
+      },
+    })
+    return
+  }
+  if (i.subject_type === 'assignment') {
+    const a = assignments.value.find((x) => x.id === i.subject_id)
+    if (!a) return
+    openEdit(a)
+    document.getElementById('sc-assignments')?.scrollIntoView({ behavior: 'smooth' })
+  }
+}
 async function onStartAuto() {
-  if (!sourceId.value) return
+  if (!ttId.value || !currentIsDraft.value) return
   starting.value = true
   blockingIssues.value = []
   try {
-    const { job_id } = await startAutoSchedule(sourceId.value, minutes.value * 60, {
+    const { job_id } = await startAutoSchedule(ttId.value, minutes.value * 60, {
       allowPartial: allowPartial.value,
       relax: allowPartial.value ? relax.value : [],
       grades: scopeGrades.value.length ? scopeGrades.value : undefined,
@@ -816,8 +855,18 @@ async function onDeleteDraft(id: number) {
   await deleteTimetable(id)
   message.success('已删除')
   await reloadDrafts()
-  if (ttId.value === id) {
-    ttId.value = drafts.value[0]?.id ?? null
+  if (drafts.value.length === 0 && sid.value) {
+    // 删到一份不剩时自动建草稿A,和进页时一样(W2),免得自动排课无从下手
+    const created = await createTimetable(sid.value, '草稿A')
+    await reloadDrafts()
+    ttId.value = created.id
+    undoStack.value = []
+    redoStack.value = []
+    await refreshTimetable()
+  } else if (ttId.value === id) {
+    ttId.value = drafts.value.find((d) => d.status === 'draft')?.id ?? drafts.value[0]?.id ?? null
+    undoStack.value = []
+    redoStack.value = []
     await refreshTimetable()
   }
 }
@@ -911,8 +960,16 @@ function openResult() {
 
 onMounted(async () => {
   semesters.value = await listSemesters()
-  if (semesters.value.length) await loadSemester(semesters.value[0].id)
+  const first = semesterStore.resolve(semesters.value)
+  if (first !== null) await loadSemester(first)
   window.addEventListener('keydown', onKey)
+  // 从仪表板/课表查询带锚点跳过来(如调休复制区,W6):等子组件数据展开后再滚
+  if (route.hash) {
+    await nextTick()
+    setTimeout(() => {
+      document.querySelector(route.hash)?.scrollIntoView({ behavior: 'smooth' })
+    }, 300)
+  }
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
@@ -933,12 +990,17 @@ onUnmounted(() => {
         :value="sid" :options="semesterOptions" placeholder="选择学期"
         style="width: 220px" @update:value="loadSemester"
       />
+      <!-- 全页唯一的草稿选择器(W3):手动格与自动排课共用;任务进行中锁死 -->
+      <n-select
+        v-if="drafts.length" :value="ttId" :options="draftOptions" :disabled="running"
+        placeholder="当前草稿" style="width: 160px" @update:value="onDraftChange"
+      />
       <span class="ios-chip-gray ios-chip">
         {{ assignments.length }} 笔配课 · {{ drafts.length }} 份课表
       </span>
     </n-space>
 
-    <section class="ios-section">
+    <section id="sc-assignments" class="ios-section">
       <div class="ios-section-title">
         <span>一 · 配课</span>
         <n-space>
@@ -1100,10 +1162,6 @@ onUnmounted(() => {
       <div class="ios-section-title">
         <span>二 · 排课（手动微调）</span>
         <n-space>
-          <n-select
-            v-if="drafts.length" :value="ttId" :options="draftOptions"
-            style="width: 140px" @update:value="onDraftChange"
-          />
           <n-button size="small" text :disabled="!undoStack.length" @click="doUndo">
             复原 (Ctrl+Z)
           </n-button>
@@ -1212,13 +1270,15 @@ onUnmounted(() => {
           <n-space v-if="check && check.issues.length" vertical size="small" style="margin-top: 8px">
             <n-text v-for="(i, k) in check.issues" :key="k" depth="2" style="font-size: 13px">
               {{ i.level === 'error' ? '✕' : '⚠' }} {{ i.message }}
+              <n-button v-if="issueFixLabel(i)" size="tiny" text type="primary" @click="onIssueFix(i)">
+                去修改
+              </n-button>
             </n-text>
           </n-space>
           <n-space align="end" :wrap="true" style="margin-top: 12px">
-            <n-select
-              v-model:value="sourceId" :options="draftOnlyOptions" placeholder="从哪份草稿开始排"
-              style="width: 180px"
-            />
+            <n-text depth="2" style="font-size: 13px">
+              从「{{ currentDraft?.name ?? '—' }}」开始排（在页顶切换当前草稿）
+            </n-text>
             <n-select
               v-model:value="minutes" :options="[1, 3, 5, 10, 15, 30].map((m) => ({ label: `${m} 分钟`, value: m }))"
               style="width: 120px"
@@ -1233,13 +1293,22 @@ onUnmounted(() => {
               v-if="allowPartial" v-model:value="relax" :options="relaxable.map((r) => ({ label: r.name, value: r.code }))"
               placeholder="可放宽的项目" style="width: 220px" multiple clearable
             />
-            <n-button type="primary" round :loading="starting" :disabled="!sourceId" @click="onStartAuto">
+            <n-button type="primary" round :loading="starting" :disabled="!canStartAuto" @click="onStartAuto">
               开始自动排课
             </n-button>
           </n-space>
+          <n-text v-if="!drafts.length" depth="2" style="font-size: 13px; margin-top: 8px">
+            尚无草稿，请先到「四 · 版本与发布」新建草稿。
+          </n-text>
+          <n-text v-else-if="!currentIsDraft" depth="2" style="font-size: 13px; margin-top: 8px">
+            当前选中的「{{ currentDraft?.name }}」不是草稿，不能作为自动排课的起点；请在页顶切换到一份草稿，或到「四 · 版本与发布」新建草稿。
+          </n-text>
           <n-space v-if="blockingIssues.length" vertical size="small" style="margin-top: 8px">
             <n-text v-for="(i, k) in blockingIssues" :key="k" type="error" style="font-size: 13px">
               {{ i.message }}
+              <n-button v-if="issueFixLabel(i)" size="tiny" text type="primary" @click="onIssueFix(i)">
+                去修改
+              </n-button>
             </n-text>
           </n-space>
         </div>

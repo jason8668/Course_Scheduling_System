@@ -143,7 +143,7 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="ios-section">
+  <section id="sc-workday" class="ios-section">
     <div class="ios-section-title">六 · 调休日课表复制</div>
     <div class="ios-card">
       <div class="ios-card-body">

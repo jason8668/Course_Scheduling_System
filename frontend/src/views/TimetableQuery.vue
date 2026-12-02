@@ -22,9 +22,16 @@ import {
 } from '@/api/exports'
 import type { ExportFmt } from '@/api/exports'
 import { useAuthStore } from '@/stores/auth'
+import { useSemesterStore } from '@/stores/semester'
 
+const semesterStore = useSemesterStore()
 const semesters = ref<PublicSemester[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store。本页列表是已发布学期,
+// 管理员在别页选了未发布学期时,resolve 会回落到已发布列表第一项。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
 const data = ref<PublishedTimetable | null>(null)
 const dutyRoster = ref<DutyRoster | null>(null)
 const me = ref<NamedBrief | null>(null)
@@ -167,7 +174,8 @@ async function load(id: number) {
 onMounted(async () => {
   try {
     semesters.value = await publishedSemesters()
-    if (semesters.value.length) await load(semesters.value[0].id)
+    const first = semesterStore.resolve(semesters.value)
+    if (first !== null) await load(first)
     // 排课中心结果查看跳过来:带学期与班级直接定位(R4)。
     const qSid = Number(route.query.semester_id)
     if (qSid && semesters.value.some((s) => s.id === qSid) && qSid !== sid.value) {
@@ -318,7 +326,7 @@ const entries = computed<GridEntry[]>(() => {
                 v-if="actualDay.workday_pending" type="warning" style="margin-bottom: 8px"
               >
                 {{ actualDay.date }} 是调休上班日({{ actualDay.workday_title }}),还没复制课表。
-                <n-button size="small" type="primary" @click="router.push({ name: 'scheduling-center' })">
+                <n-button size="small" type="primary" @click="router.push({ name: 'scheduling-center', hash: '#sc-workday' })">
                   去排课中心复制
                 </n-button>
               </n-alert>

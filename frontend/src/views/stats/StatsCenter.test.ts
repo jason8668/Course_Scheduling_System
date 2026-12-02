@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import naive from 'naive-ui'
+import { createPinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import StatsCenter from './StatsCenter.vue'
 
@@ -17,7 +18,8 @@ function stubFetch() {
 function mountCenter() {
   return mount(StatsCenter, {
     global: {
-      plugins: [naive],
+      // W1 起统计中心用全局学期 store,测试里也要装 pinia
+      plugins: [naive, createPinia()],
       stubs: {
         StatsSubstituteCard: true,
         StatsTeachingCard: true,

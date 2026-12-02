@@ -1,33 +1,57 @@
 <script setup lang="ts">
 import { NButton, NSelect, NSpace, NText, useMessage } from 'naive-ui'
-import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { listSemesters } from '@/api/semesters'
 import type { SemesterListItem } from '@/api/semesters'
 import SetupBasedataCard from '@/components/setup/SetupBasedataCard.vue'
 import SetupPeriodTablesCard from '@/components/setup/SetupPeriodTablesCard.vue'
 import SetupReviewCard from '@/components/setup/SetupReviewCard.vue'
 import SetupSemesterCard from '@/components/setup/SetupSemesterCard.vue'
+import { useSemesterStore } from '@/stores/semester'
 import { useWizardStore } from '@/stores/wizard'
 
 const message = useMessage()
 const router = useRouter()
+const route = useRoute()
 const wizard = useWizardStore()
+const semesterStore = useSemesterStore()
 
 const semesters = ref<SemesterListItem[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store,本页改了,其他页下次进时跟著走。
+// 建学期/删学期本身在这里做,resolve 负责对齐(删掉当前学期时回落到第一项)。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
+// 从排课前置检查带过来的直达参数(?tab=teachers&teacher=<id>&open=rules|edit)
+const initialTab = computed(() =>
+  typeof route.query.tab === 'string' ? route.query.tab : undefined)
+const focusTeacherId = computed(() => {
+  const t = route.query.teacher
+  return typeof t === 'string' && t ? Number(t) : null
+})
+const focusOpen = computed(() =>
+  typeof route.query.open === 'string' ? route.query.open : undefined)
 const semesterOptions = computed(() =>
   semesters.value.map((s) => ({ label: s.label, value: s.id })))
 
 async function reload() {
   semesters.value = await listSemesters()
-  if (!semesters.value.find((s) => s.id === sid.value)) {
-    sid.value = semesters.value[0]?.id ?? null
-  }
+  sid.value = semesterStore.resolve(semesters.value)
 }
 onMounted(async () => {
   await reload()
   if (!wizard.loaded) await wizard.fetch()
+  // 直达链接带了学期:切过去;带了 tab:滚到第 3 步基础资料
+  if (typeof route.query.semester === 'string' && route.query.semester) {
+    const id = Number(route.query.semester)
+    if (semesters.value.some((s) => s.id === id)) sid.value = id
+  }
+  if (typeof route.query.tab === 'string' && route.query.tab) {
+    await nextTick()
+    document.getElementById('setup-basedata')?.scrollIntoView({ behavior: 'smooth' })
+  }
 })
 async function onCreated(id: number) {
   await reload()
@@ -93,13 +117,16 @@ async function finishSetup() {
       </div>
     </section>
 
-    <section class="ios-section" style="animation-delay: 120ms">
+    <section id="setup-basedata" class="ios-section" style="animation-delay: 120ms">
       <div class="ios-section-title">
         <span>3 · 基础资料</span>
       </div>
       <div class="ios-card">
         <div class="ios-card-body">
-          <SetupBasedataCard :semester-id="sid" />
+          <SetupBasedataCard
+            :semester-id="sid" :initial-tab="initialTab"
+            :focus-teacher-id="focusTeacherId" :focus-open="focusOpen"
+          />
         </div>
       </div>
     </section>

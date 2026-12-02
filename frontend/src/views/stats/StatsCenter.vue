@@ -6,11 +6,17 @@ import type { SemesterListItem } from '@/api/semesters'
 import StatsNotifyCard from '@/components/stats/StatsNotifyCard.vue'
 import StatsSubstituteCard from '@/components/stats/StatsSubstituteCard.vue'
 import StatsTeachingCard from '@/components/stats/StatsTeachingCard.vue'
+import { useSemesterStore } from '@/stores/semester'
 
 export type StatsScope = 'month' | 'semester' | 'custom'
 
+const semesterStore = useSemesterStore()
 const semesters = ref<SemesterListItem[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store;本页切学期,其他页下次进时跟著走。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
 const scope = ref<StatsScope>('month')
 const customRange = ref<[number, number] | null>(null)
 const semesterOptions = computed(() =>
@@ -38,7 +44,7 @@ const dateTo = computed<string | null>(() => {
 })
 onMounted(async () => {
   semesters.value = await listSemesters()
-  sid.value = semesters.value[0]?.id ?? null
+  sid.value = semesterStore.resolve(semesters.value)
 })
 </script>
 

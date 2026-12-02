@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { ApiError } from '@/api/client'
 import { listSemesters } from '@/api/semesters'
+import { useSemesterStore } from '@/stores/semester'
 import { listClassUnits, listTeachers } from '@/api/basedata'
 import type { Teacher } from '@/api/basedata'
 import { listLeaves } from '@/api/leaves'
@@ -36,8 +37,13 @@ function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number)
   return `${m}/${d}(${WEEKDAYS[new Date(y, m - 1, d).getDay()]})`
 }
+const semesterStore = useSemesterStore()
 const semesters = ref<{ id: number; label: string }[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store;本页切学期,其他页下次进时跟著走。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
 const teachers = ref<Teacher[]>([])
 const subTypes = ref<Record<string, string>>({})
 
@@ -163,7 +169,8 @@ onMounted(async () => {
     [listSemesters(), listSubstitutionTypes()])
   semesters.value = sems
   subTypes.value = types
-  if (semesters.value.length) await onSemesterChange(semesters.value[0].id)
+  const first = semesterStore.resolve(semesters.value)
+  if (first !== null) await onSemesterChange(first)
 })
 
 // ── 单节指派 ──

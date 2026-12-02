@@ -22,6 +22,7 @@ import { dutyNameForDate, getDutyRoster } from '@/api/duty'
 import type { DutyRoster } from '@/api/duty'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
 import NotificationWidget from '@/components/teacher/NotificationWidget.vue'
+import NowOverviewCard from '@/components/teacher/NowOverviewCard.vue'
 import TeacherHomeSections from '@/components/teacher/TeacherHomeSections.vue'
 import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -119,6 +120,13 @@ const defaultWeekTable = computed(() => {
   return ts.find((t) => t.is_default) ?? ts[0] ?? null
 })
 const numWeekdays = computed(() => defaultWeekTable.value?.num_weekdays ?? 5)
+
+// ── 现在这一节(W4):今天实际课表 + 默认节次表,组装给 NowOverviewCard ──
+// actualWeek 在 loadWeek 里已经按周取回来了,这里只挑今天那天,不另打接口。
+const todayActual = computed(() =>
+  actualWeek.value.find((d) => d.date === toISODate(new Date())) ?? null)
+const nowPeriods = computed(() =>
+  (defaultWeekTable.value?.periods ?? []).filter((p) => p.weekday === todayWeekday))
 const highlightWeekday = computed<number | null>(() =>
   todayWeekday <= numWeekdays.value ? todayWeekday : null)
 
@@ -294,6 +302,12 @@ onMounted(() => {
       <NotificationWidget v-if="weekMe && weekSemester" :semester-id="weekSemester.id" />
     </div>
 
+    <!-- 现在这一节(W4):此刻各班在上什么课,已套用当天调代课;放最前面,组长早上扫一眼就知道当前状况。 -->
+    <NowOverviewCard
+      :loading="weekLoading" :published="!!weekData" :today="todayActual"
+      :periods="nowPeriods" :total-classes="weekData?.classes.length ?? 0"
+    />
+
     <section
       v-if="weekMe && (hoursMonth || hoursSemester)"
       class="ios-section" data-testid="dash-hours"
@@ -416,7 +430,7 @@ onMounted(() => {
               <div class="ios-row-title">{{ w.date }} {{ w.title }}</div>
             </div>
           </div>
-          <n-button type="primary" @click="router.push({ name: 'scheduling-center' })">
+          <n-button type="primary" @click="router.push({ name: 'scheduling-center', hash: '#sc-workday' })">
             去排课中心复制
           </n-button>
         </div>

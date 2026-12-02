@@ -11,10 +11,12 @@ import type { AffectedPeriod, LeaveRequest } from '@/api/leaves'
 import { listSemesters } from '@/api/semesters'
 import { publishedSemesters } from '@/api/timetables'
 import { useAuthStore } from '@/stores/auth'
+import { useSemesterStore } from '@/stores/semester'
 import MySubstitutionSection from '@/components/teacher/MySubstitutionSection.vue'
 import TeacherSwapSection from '@/components/scheduling/TeacherSwapSection.vue'
 
 const auth = useAuthStore()
+const semesterStore = useSemesterStore()
 const message = useMessage()
 
 // 组长/主任可代登、可看全校;教师只登记自己的假、只看自己的假单
@@ -22,7 +24,12 @@ const canManage = computed(() =>
   auth.hasRole('admin') || auth.hasRole('director'))
 
 const semesters = ref<{ id: number; label: string }[]>([])
-const sid = ref<number | null>(null)
+// 学期只选一次(W1):sid 代理全局 store。注意教师的列表是已发布学期,
+// 管理员在别页选了未发布学期时,resolve 会回落到已发布列表第一项。
+const sid = computed<number | null>({
+  get: () => semesterStore.currentId,
+  set: (v) => semesterStore.select(v),
+})
 const leaveTypes = ref<Record<string, string>>({})
 const teachers = ref<{ id: number; name: string }[]>([])
 const leaves = ref<LeaveRequest[]>([])
@@ -79,7 +86,8 @@ async function onSemesterChange(id: number) {
 onMounted(async () => {
   leaveTypes.value = await listLeaveTypes()
   semesters.value = canManage.value ? await listSemesters() : await publishedSemesters()
-  if (semesters.value.length) await onSemesterChange(semesters.value[0].id)
+  const first = semesterStore.resolve(semesters.value)
+  if (first !== null) await onSemesterChange(first)
 })
 
 const canSubmit = computed(() =>
@@ -228,6 +236,9 @@ function rangeText(l: LeaveRequest): string {
         只显示最新的 {{ MAX_LEAVE_ROWS }} 张假单,更早的未列出;要查更早的请到调代课中心点「查看全部纪录」,以日期区间查询。
       </n-alert>
 
+      <!-- 我的代课放假单列表上方:教师最常看的是自己本月代了几节,不用翻过全部假单。 -->
+      <MySubstitutionSection v-if="!canManage" :semester-id="sid" />
+
       <n-empty v-if="!leaves.length" description="尚无请假纪录" />
       <div v-if="leaves.length" class="ios-section-title">
         <span>二 · 假单跟进与销假</span>
@@ -292,10 +303,9 @@ function rangeText(l: LeaveRequest): string {
         </div>
       </section>
 
-      <!-- 2026-10-30 Jason 定:仪表板上的我的代课与老师调课搬到这里,
+      <!-- 2026-10-30 Jason 定:仪表板上的老师调课搬到这里,
         本页改名调课管理(请假 + 代课 + 调课都在这一页办)。
-        我的代课只给教师本人看;老师调课:教师发起/确认自己的,管理员只看全部不批。 -->
-      <MySubstitutionSection v-if="!canManage" :semester-id="sid" />
+        老师调课:教师发起/确认自己的,管理员只看全部不批。 -->
       <TeacherSwapSection :semester-id="sid" :admin="canManage" />
     </template>
   </div>

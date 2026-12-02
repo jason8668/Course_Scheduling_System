@@ -16,7 +16,12 @@ import { gradeLabel } from '@/api/substitutionLog'
 import { useAuthStore } from '@/stores/auth'
 import TeacherTimeRules from './TeacherTimeRules.vue'
 
-const props = defineProps<{ semesterId: number }>()
+const props = defineProps<{
+  semesterId: number
+  // 从排课前置检查直达用:进页就打开指定教师的时段规则(或编辑)弹窗
+  focusTeacherId?: number | null
+  focusOpen?: string
+}>()
 const message = useMessage()
 const auth = useAuthStore()
 
@@ -51,6 +56,14 @@ async function promoteAll() {
 onMounted(async () => {
   subjects.value = await listSubjects(props.semesterId)
   await reload()
+  // 直达链接:找到该教师就直接打开时段规则(超载)或编辑(超课时)弹窗;找不到就什么都不做
+  if (props.focusTeacherId) {
+    const t = items.value.find((x) => x.id === props.focusTeacherId)
+    if (t) {
+      if (props.focusOpen === 'edit') await openEdit(t)
+      else openRules(t)
+    }
+  }
 })
 
 const show = ref(false)
