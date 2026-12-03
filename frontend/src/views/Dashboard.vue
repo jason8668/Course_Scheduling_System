@@ -28,9 +28,20 @@ import TimetableGrid from '@/components/timetable/TimetableGrid.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { GridEntry, PeriodCell } from '@/components/timetable/types'
 import { addDays, eventCoversPeriod, expandCalendarEvents, mondayOf, toISODate, weekdayOf } from '@/utils/calendar'
+import { filterWeekChanges, summarizeWeekOverview } from '@/utils/timetableWeek'
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 const WEEKDAY_CN = ['一', '二', '三', '四', '五', '六', '日']
+
+// 异动来源文案,与课表查询页同一套(只做展示)。
+const ORIGIN_LABELS: Record<string, string> = {
+  base: '正常', substitute: '代课', special: '特殊日', teacher_swap: '老师调课',
+  self_study: '自习', cancelled: '已取消', holiday: '放假', pending: '待处理', merge: '并班',
+}
+const ORIGIN_TAG: Record<string, string> = {
+  base: 'default', substitute: 'warning', special: 'info', teacher_swap: 'info',
+  self_study: 'default', cancelled: 'error', holiday: 'error', pending: 'error', merge: 'warning',
+}
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -129,8 +140,14 @@ const todayActual = computed(() =>
   actualWeek.value.find((d) => d.date === toISODate(new Date())) ?? null)
 const nowPeriods = computed(() =>
   (defaultWeekTable.value?.periods ?? []).filter((p) => p.weekday === todayWeekday))
+// 异动行点一下高亮当天列(复用格子现成的 highlight-weekday,今天那列本来就高亮);
+// 再点同一行取消,恢复今天高亮。周末的异动没有对应列,点它只高亮行本身。
+const changeHighlight = ref<number | null>(null)
 const highlightWeekday = computed<number | null>(() =>
-  todayWeekday <= numWeekdays.value ? todayWeekday : null)
+  changeHighlight.value ?? (todayWeekday <= numWeekdays.value ? todayWeekday : null))
+function toggleChangeHighlight(weekday: number) {
+  changeHighlight.value = changeHighlight.value === weekday ? null : weekday
+}
 
 /** 教师过滤 + 单双周过滤后的原始条目。 */
 const weekRawEntries = computed(() => {
@@ -231,8 +248,41 @@ const weekDutyText = computed(() => {
 })
 const weekAffected = computed(() => weekShaped.value.affected)
 
+// ── 本周两栏(与课表查询页同一口径):左栏概览只用已发布的模板条目
+// (weekRawEntries 已按所选老师 + 本周单双周筛过);右栏异动只用已拉回的
+// actualWeek(周一到周日),不另打接口。──
+const weekOverview = computed(() =>
+  summarizeWeekOverview(weekRawEntries.value, weekParity.value))
+/** 场地使用:模板条目按场地分组计 span,前 5 名。 */
+const weekRoomUsage = computed(() => {
+  const map = new Map<string, number>()
+  for (const e of weekRawEntries.value) {
+    if (!e.room) continue
+    map.set(e.room, (map.get(e.room) ?? 0) + (e.span || 1))
+  }
+  return [...map.entries()]
+    .map(([room, count]) => ({ room, count }))
+    .sort((a, b) => b.count - a.count || a.room.localeCompare(b.room, 'zh'))
+})
+const weekChanges = computed(() => {
+  if (!actualWeek.value.length) return []
+  return filterWeekChanges(actualWeek.value, {
+    view: 'teacher',
+    classId: null,
+    teacherId: effectiveTeacherId.value,
+    roomName: null,
+  })
+})
+const weekOutOfSemester = computed(() =>
+  actualWeek.value.length > 0 && actualWeek.value.every((d) => !d.published))
+const weekChangeRangeText = computed(() =>
+  `${toISODate(weekMonday).slice(5)} ~ ${toISODate(weekSunday).slice(5)}`)
+
 const pendingWorkdays = ref<Workday[]>([])
 const actualWeek = ref<ActualDay[]>([])
+// 实际课表拉取失败要单独记:失败时 actualWeek 是空阵列,跟"这周真没课"分不开,
+// 右栏得有"加载失败"的说法,不能直接报"没有异动"。
+const actualWeekFailed = ref(false)
 const weekWorkdays = computed(() => actualWeek.value.filter((d) => d.workday_title))
 const hasWorkdaySections = computed(() =>
   (canManage.value && pendingWorkdays.value.length > 0) || weekWorkdays.value.length > 0)
@@ -250,13 +300,17 @@ async function loadWeek() {
     const sid = semesters[0].id
     const todayStr = toISODate(new Date())
     const in14Str = toISODate(addDays(new Date(), 14))
+    actualWeekFailed.value = false
     const [data, me, events, duty, wds, actual] = await Promise.all([
       getPublishedTimetable(sid),
       getMyTeacher(sid).catch(() => null),
       listCalendarEvents(sid, toISODate(weekMonday), toISODate(weekSunday)).catch(() => [] as CalendarEvent[]),
       getDutyRoster(sid).catch(() => null),
       listWorkdays(sid, todayStr, in14Str).catch(() => [] as Workday[]),
-      getActualTimetable(sid, toISODate(weekMonday), toISODate(weekSunday)).catch(() => [] as ActualDay[]),
+      getActualTimetable(sid, toISODate(weekMonday), toISODate(weekSunday)).catch(() => {
+        actualWeekFailed.value = true
+        return [] as ActualDay[]
+      }),
     ])
     pendingWorkdays.value = wds.filter((w) => !w.has_copy)
     actualWeek.value = actual
@@ -383,6 +437,8 @@ onMounted(() => {
     <div v-show="activeTab === 'week'" data-testid="dash-tab-week">
     <section class="ios-section" data-testid="dash-week">
       <div class="ios-section-title"><span>{{ weekTitle }}</span><span style="font-size: 13px; font-weight: 400">{{ weekRangeLabel }}</span></div>
+      <div class="dash-week-layout">
+      <div class="dash-grid-center">
       <div class="ios-card">
         <div class="ios-card-body">
       <n-space v-if="!weekLoading && weekData" vertical>
@@ -420,6 +476,90 @@ onMounted(() => {
       />
       <n-text v-else depth="3">加载中…</n-text>
         </div>
+      </div>
+      </div>
+      <aside v-if="!weekLoading && weekData" class="dash-rail dash-rail-left" data-testid="dash-rail-overview">
+        <div class="ios-card">
+          <div class="ios-card-body">
+            <div class="dash-rail-title">本周概览</div>
+            <div class="ios-row" data-testid="dash-overview-total">
+              <div class="ios-row-main">
+                <div class="ios-row-title">本周共 {{ weekOverview.total }} 节</div>
+                <div v-if="weekParity" class="ios-row-sub">
+                  本周{{ weekParity === 'odd' ? '单周' : '双周' }}
+                </div>
+                <div v-else class="ios-row-sub">单双周课按 1 节计</div>
+              </div>
+            </div>
+            <template v-if="weekOverview.total">
+              <div v-for="r in weekOverview.bySubject" :key="r.subject" class="ios-row">
+                <div class="ios-row-main">
+                  <div class="ios-row-title">{{ r.subject }}</div>
+                </div>
+                <span>{{ r.count }} 节</span>
+              </div>
+              <div class="dash-rail-sub">所教班级</div>
+              <div v-for="r in weekOverview.classesTaught" :key="r.className" class="ios-row">
+                <div class="ios-row-main">
+                  <div class="ios-row-title">{{ r.className }}</div>
+                  <div class="ios-row-sub">{{ r.subjects.join('、') }}</div>
+                </div>
+                <span>{{ r.count }} 节</span>
+              </div>
+              <template v-if="weekRoomUsage.length">
+                <div class="dash-rail-sub">场地使用</div>
+                <div v-for="r in weekRoomUsage.slice(0, 5)" :key="r.room" class="ios-row">
+                  <div class="ios-row-main">
+                    <div class="ios-row-title">{{ r.room }}</div>
+                  </div>
+                  <span>{{ r.count }} 节</span>
+                </div>
+                <div v-if="weekRoomUsage.length > 5" class="ios-row-sub">
+                  另有 {{ weekRoomUsage.length - 5 }} 个场地
+                </div>
+              </template>
+            </template>
+            <n-text v-else depth="3" style="font-size: 13px">这周没有课。</n-text>
+          </div>
+        </div>
+      </aside>
+      <aside v-if="!weekLoading && weekData" class="dash-rail dash-rail-right" data-testid="dash-rail-changes">
+        <div class="ios-card">
+          <div class="ios-card-body">
+            <div class="dash-rail-title">
+              本周异动 <span class="dash-rail-range">{{ weekChangeRangeText }}</span>
+            </div>
+            <n-text v-if="actualWeekFailed">异动加载失败，下次打开再试。</n-text>
+            <n-text v-else-if="weekOutOfSemester">这周不在学期内，暂无实际课表。</n-text>
+            <n-text v-else-if="effectiveTeacherId == null">先选择一位教师，再看本周异动。</n-text>
+            <n-text v-else-if="!weekChanges.length" data-testid="dash-changes-empty">
+              这周没有调代课和特殊日，全部按模板上课。
+            </n-text>
+            <template v-else>
+              <n-text depth="3" style="font-size: 12px">点一行，在课表里高亮那天；再点取消。</n-text>
+              <div
+                v-for="c in weekChanges" :key="`${c.date}-${c.period_no}-${c.className}`"
+                class="ios-row dash-change-row" :class="{ 'dash-change-row-active': changeHighlight === c.weekday }"
+                data-testid="dash-change-row" @click="toggleChangeHighlight(c.weekday)"
+              >
+                <div class="ios-row-main">
+                  <div class="ios-row-title">
+                    周{{ WEEKDAY_CN[c.weekday - 1] }} {{ c.date.slice(5) }} · 第{{ c.period_no }}节 {{ c.subject }}
+                  </div>
+                  <div class="ios-row-sub">
+                    {{ c.className }}
+                    <span v-if="c.roomName"> · {{ c.roomName }}</span>
+                    <span v-if="c.note"> · {{ c.note }}</span>
+                  </div>
+                </div>
+                <n-tag :type="(ORIGIN_TAG[c.origin] ?? 'default') as never" size="small">
+                  {{ ORIGIN_LABELS[c.origin] ?? c.origin }}
+                </n-tag>
+              </div>
+            </template>
+          </div>
+        </div>
+      </aside>
       </div>
     </section>
 
@@ -527,6 +667,65 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* 本周三栏(与课表查询页同款):左栏 260px | 格子居中 | 右栏 260px。
+   低于 1400px 改单列,格子在上、两栏在下。 */
+.dash-week-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: start;
+}
+.dash-grid-center {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+.dash-rail-left {
+  grid-column: 1;
+  grid-row: 1;
+}
+.dash-rail-right {
+  grid-column: 3;
+  grid-row: 1;
+}
+.dash-rail {
+  min-width: 0;
+}
+.dash-rail-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.dash-rail-range {
+  font-size: 12px;
+  font-weight: 400;
+  color: rgba(60, 60, 67, 0.6);
+}
+.dash-rail-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: rgba(60, 60, 67, 0.6);
+  margin: 16px 0 8px;
+}
+.dash-change-row {
+  cursor: pointer;
+}
+.dash-change-row-active {
+  background: rgba(0, 122, 255, 0.08);
+  border-radius: 8px;
+}
+@media (max-width: 1400px) {
+  .dash-week-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dash-grid-center,
+  .dash-rail-left,
+  .dash-rail-right {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
 .stat-blocks { display: flex; flex-wrap: wrap; gap: 16px; }
 .stat-block {
   min-width: 128px; flex: 1; max-width: 200px;
