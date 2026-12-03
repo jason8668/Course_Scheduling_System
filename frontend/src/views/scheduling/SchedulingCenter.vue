@@ -4,6 +4,7 @@ import {
   NRadioButton, NRadioGroup, NSelect, NSpace, NSwitch, NTabPane, NTabs, NText, useMessage,
 } from 'naive-ui'
 import { classLabel } from '@/utils/labels'
+import { splitInTwo } from '@/utils/assignColumns'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { crossTableNote, extraRows } from '@/components/timetable/crossTable'
@@ -491,6 +492,9 @@ const filteredAssignments = computed(() =>
   tabAssignments.value.filter((a) =>
     (classTabId.value === null || a.scheduling_unit.classes.some((c) => c.id === classTabId.value)) &&
     (filterSubjectId.value === null || a.subject.id === filterSubjectId.value)))
+// ── 配课列表两列(2026-12-03):过滤后的列表按顺序分两半,前一半左列,
+// 后一半右列;单班 tab 时所有行都是同一个班,班级列去掉,「全部」时回来。
+const assignColumns = computed(() => splitInTwo(filteredAssignments.value))
 watch(gradeTab, () => {
   filterSubjectId.value = null
   // 切年级默认选中该年级第一个班;没班时回「全部」。
@@ -1084,56 +1088,57 @@ onUnmounted(() => {
             </span>
           </div>
           <n-empty v-if="!filteredAssignments.length" description="没有符合筛选的配课" style="padding: 24px 0" />
-          <table v-else class="ios-table assign-table">
-            <colgroup>
-              <col style="width: 160px">
-              <col>
-              <col style="width: 160px">
-              <col style="width: 100px">
-              <col style="width: 200px">
-              <col style="width: 120px">
-            </colgroup>
-            <thead>
-              <tr>
-                <th>班级</th>
-                <th>科目</th>
-                <th>老师</th>
-                <th>每周节数</th>
-                <th>标记</th>
-                <th>操作</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="a in filteredAssignments" :key="a.id">
-                <td>{{ a.scheduling_unit.name }}</td>
-                <td class="assign-subject">{{ a.subject.name }}</td>
-                <td>{{ a.teachers.map((t) => t.name).join('、') || '—' }}</td>
-                <td>{{ a.periods_per_week }} 节</td>
-                <td>
-                  <span v-if="a.week_parity" class="ios-chip">
-                    {{ a.week_parity === 'odd' ? '单周' : '双周' }}
-                  </span>
-                  <span v-if="a.block_rules.length" class="ios-chip-gray ios-chip">
-                    {{ a.block_rules.map((b) => `${b.block_size}连堂×${b.count_per_week}`).join('、') }}
-                  </span>
-                  <span v-if="!a.week_parity && !a.block_rules.length" class="assign-none">—</span>
-                </td>
-                <td style="white-space: nowrap">
-                  <n-button size="small" text type="primary" @click="openEdit(a)">
-                    编辑
-                  </n-button>
-                  <n-popconfirm @positive-click="removeAssignment(a)">
-                    <template #trigger>
-                      <n-button size="small" text type="error" style="margin-left: 8px">
-                        删除
+          <div v-else class="assign-two-col">
+            <template v-for="(col, ci) in assignColumns" :key="ci">
+              <table v-if="col.length" class="ios-table assign-table">
+                <colgroup>
+                  <col v-if="classTab === 'all'" style="width: 130px">
+                  <col>
+                  <col style="width: 140px">
+                  <col style="width: 90px">
+                  <col style="width: 110px">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th v-if="classTab === 'all'">班级</th>
+                    <th>科目</th>
+                    <th>老师</th>
+                    <th>每周节数</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="a in col" :key="a.id">
+                    <td v-if="classTab === 'all'">{{ a.scheduling_unit.name }}</td>
+                    <td class="assign-subject">
+                      {{ a.subject.name }}
+                      <span v-if="a.week_parity" class="ios-chip assign-tag">
+                        {{ a.week_parity === 'odd' ? '单周' : '双周' }}
+                      </span>
+                      <span v-if="a.block_rules.length" class="ios-chip-gray ios-chip assign-tag">
+                        {{ a.block_rules.map((b) => `${b.block_size}连堂×${b.count_per_week}`).join('、') }}
+                      </span>
+                    </td>
+                    <td>{{ a.teachers.map((t) => t.name).join('、') || '—' }}</td>
+                    <td>{{ a.periods_per_week }} 节</td>
+                    <td style="white-space: nowrap">
+                      <n-button size="small" text type="primary" @click="openEdit(a)">
+                        编辑
                       </n-button>
-                    </template>
-                    确定删除这笔配课?
-                  </n-popconfirm>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                      <n-popconfirm @positive-click="removeAssignment(a)">
+                        <template #trigger>
+                          <n-button size="small" text type="error" style="margin-left: 8px">
+                            删除
+                          </n-button>
+                        </template>
+                        确定删除这笔配课?
+                      </n-popconfirm>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </template>
+          </div>
           </template>
           <template v-else-if="assignTab === 'alternate'">
             <div style="padding: 10px 16px">
@@ -1748,7 +1753,18 @@ onUnmounted(() => {
   font-weight: 600;
   color: #000;
 }
-.assign-none {
-  color: rgba(60, 60, 67, 0.35);
+.assign-tag {
+  margin-left: 6px;
+}
+.assign-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  padding: 0 16px 12px;
+}
+@media (max-width: 1100px) {
+  .assign-two-col {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
