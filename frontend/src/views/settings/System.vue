@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NCheckbox, NInput, NInputNumber, NPopconfirm, NSpace, NTag, NText,
-  NUpload,
+  NAlert, NButton, NCheckbox, NInput, NInputNumber, NPopconfirm, NSpace, NTabPane, NTabs, NTag,
+  NText, NUpload,
   useDialog, useMessage,
 } from 'naive-ui'
 import type { UploadCustomRequestOptions } from 'naive-ui'
@@ -38,6 +38,9 @@ const wizard = useWizardStore()
 const auth = useAuthStore()
 
 const isAdmin = () => auth.hasRole('admin')
+
+// 分页签:开学准备 | 日常运维(系统版本是状态横幅,留在页签上方,不编号)
+const activeTab = ref('setup')
 
 // ── 系统版本与新版本提醒 ──
 const update = ref<UpdateStatus | null>(null)
@@ -421,6 +424,15 @@ async function onResetWizard() {
       </n-space>
     </div></div></section>
 
+    <n-tabs
+      v-model:value="activeTab" type="line" animated style="margin-top: 16px"
+      data-testid="system-tabs"
+    >
+      <n-tab-pane name="setup" tab="开学准备" />
+      <n-tab-pane name="ops" tab="日常运维" />
+    </n-tabs>
+
+    <div v-show="activeTab === 'setup'">
     <section v-if="isAdmin()" class="ios-section" data-testid="school-card">
       <div class="ios-section-title">开学准备一 · 学校信息</div>
       <div class="ios-card">
@@ -499,7 +511,9 @@ async function onResetWizard() {
         </n-space>
       </n-space>
     </div></div></section>
+    </div>
 
+    <div v-show="activeTab === 'ops'">
     <ReminderHealthCard v-if="isAdmin()" />
 
     <ReminderDiagnosisSection v-if="isAdmin()" />
@@ -710,6 +724,7 @@ async function onResetWizard() {
         </n-popconfirm>
       </n-space>
     </div></div></section>
+    </div>
   </div>
 </template>
 
