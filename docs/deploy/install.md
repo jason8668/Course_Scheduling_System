@@ -27,7 +27,7 @@
 
 ```powershell
 cd $HOME\Downloads
-Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
 notepad install.ps1        # 先看过(可略)
 .\install.ps1
 ```
@@ -39,7 +39,7 @@ notepad install.ps1        # 先看过(可略)
 **Linux / macOS / NAS**:
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.sh
+curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.sh
 less install.sh            # 先看过(可略)
 bash install.sh
 ```
@@ -145,15 +145,15 @@ sudo usermod -aG docker $USER   # 让目前用户免 sudo 用 docker(需重新�
 ```bash
 mkdir scheduling && cd scheduling
 # 下载 docker-compose.yml 与 .env.example(从专案 Releases 页或原始码取得)
-curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml
-curl -fL  https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/.env.example -o .env
+curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/docker-compose.yml
+curl -fL  https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/.env.example -o .env
 ```
 
 **Windows PowerShell**:
 
 ```powershell
 mkdir scheduling; cd scheduling
-$base = "https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main"
+$base = "https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main"
 Invoke-WebRequest "$base/docker-compose.yml" -OutFile docker-compose.yml
 Invoke-WebRequest "$base/.env.example"       -OutFile .env
 ```
@@ -165,7 +165,7 @@ Invoke-WebRequest "$base/.env.example"       -OutFile .env
 ### 方式 B:从原始码建置
 
 ```bash
-git clone https://github.com/begin0808/Course_Scheduling_System.git
+git clone https://github.com/jason8668/Course_Scheduling_System.git
 cd Course_Scheduling_System
 cp .env.example .env
 ```

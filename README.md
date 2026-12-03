@@ -1,6 +1,6 @@
 # 排课与调代课系统 · Course Scheduling System
 
-[![CI](https://github.com/begin0808/Course_Scheduling_System/actions/workflows/ci.yml/badge.svg)](https://github.com/begin0808/Course_Scheduling_System/actions/workflows/ci.yml)
+[![CI](https://github.com/jason8668/Course_Scheduling_System/actions/workflows/ci.yml/badge.svg)](https://github.com/jason8668/Course_Scheduling_System/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **开源免费、单校自架、纯 Web 的中小学排课与调代课系统。** 适用小学、初中、普通型高中、综合型高中、技术型高中,以**教学组长**的日常工作流程为中心设计。
@@ -35,14 +35,14 @@
 **Windows(PowerShell)**:
 
 ```powershell
-Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
+Invoke-WebRequest https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
 .\install.ps1
 ```
 
 **Linux / macOS / NAS**:
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.sh
+curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.sh
 bash install.sh
 ```
 
@@ -52,8 +52,8 @@ bash install.sh
 
 ```bash
 mkdir scheduling && cd scheduling
-curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml
-curl -fL  https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/.env.example -o .env
+curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/docker-compose.yml
+curl -fL  https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/.env.example -o .env
 # 编辑 .env:改 ADMIN_PASSWORD、SCHOOL_NAME、SECRET_KEY
 docker compose pull
 docker compose up -d
@@ -65,7 +65,7 @@ docker compose up -d
 ### 从原始码建置
 
 ```bash
-git clone https://github.com/begin0808/Course_Scheduling_System.git
+git clone https://github.com/jason8668/Course_Scheduling_System.git
 cd Course_Scheduling_System
 cp .env.example .env      # 改 ADMIN_PASSWORD、SCHOOL_NAME、SECRET_KEY
 docker compose up -d      # 首次会建置映像,需数分钟
@@ -94,7 +94,7 @@ docker compose up -d      # 首次会建置映像,需数分钟
 |---|---|
 | ![今日调代课](docs/manual-img/08-daily-board.png) | ![课表查询](docs/manual-img/09-timetable-query.png) |
 
-完整逐章图解见[教学组长操作手册](https://begin0808.github.io/Course_Scheduling_System/)。
+完整逐章图解见[教学组长操作手册](https://jason8668.github.io/Course_Scheduling_System/)。
 
 ---
 
@@ -102,8 +102,8 @@ docker compose up -d      # 首次会建置映像,需数分钟
 
 | 文件 | 内容 |
 |---|---|
-| [**教学组长操作手册**](https://begin0808.github.io/Course_Scheduling_System/)（[原始档](docs/index.html)） | 给用户:设置精灵、配课、排课、调代课、导出、备份、FAQ(11 章图文网页) |
-| [**功能总览**](https://begin0808.github.io/Course_Scheduling_System/features.html)（[原始档](docs/features.html)） | 目前版本的全部功能、已知限制与规划中项目(一页看完) |
+| [**教学组长操作手册**](https://jason8668.github.io/Course_Scheduling_System/)（[原始档](docs/index.html)） | 给用户:设置精灵、配课、排课、调代课、导出、备份、FAQ(11 章图文网页) |
+| [**功能总览**](https://jason8668.github.io/Course_Scheduling_System/features.html)（[原始档](docs/features.html)） | 目前版本的全部功能、已知限制与规划中项目(一页看完) |
 | [部署手册](docs/deploy/README.md) | 给安装者:安装、升级、备份、网域 HTTPS、FAQ |
 | [架构设计](docs/architecture.md) | 需求、资料模型、排课引擎、技术栈(规格权威来源) |
 | [开发任务卡](docs/tasks.md) | Milestone 与逐卡实作纪录 |
@@ -138,7 +138,7 @@ v1.3.0 支援**单双周课程**(同一节单周、双周轮流上不同的课,�
 
 **请直接从最新版开始安装**(见上方快速开始);`v1.3.0` 是目前建议使用的版本。各版变更见 [CHANGELOG](CHANGELOG.md),开发历程见 [docs/tasks.md](docs/tasks.md)。
 
-系统仍在实际校园环境试用中,若你是第一批用户,欢迎通过 [Issues](https://github.com/begin0808/Course_Scheduling_System/issues) 回报任何问题。
+系统仍在实际校园环境试用中,若你是第一批用户,欢迎通过 [Issues](https://github.com/jason8668/Course_Scheduling_System/issues) 回报任何问题。
 
 ---
 
@@ -146,7 +146,7 @@ v1.3.0 支援**单双周课程**(同一节单周、双周轮流上不同的课,�
 
 发现错误、有功能建议,或想分享贵校的使用经验,都非常欢迎:
 
-- **回报问题 / 提出建议**:于本专案开 [GitHub Issue](https://github.com/begin0808/Course_Scheduling_System/issues)(附上操作步骤与 `docker compose logs` 片段会更快解决)
+- **回报问题 / 提出建议**:于本专案开 [GitHub Issue](https://github.com/jason8668/Course_Scheduling_System/issues)(附上操作步骤与 `docker compose logs` 片段会更快解决)
 - **来信联络**:专案开发者 **国立南大附中 李佳恩老师** — [begin0808@gmail.com](mailto:begin0808@gmail.com)
 
 这套系统是为第一线教学组长而写的,你的实际使用回馈对它的改进最有帮助。

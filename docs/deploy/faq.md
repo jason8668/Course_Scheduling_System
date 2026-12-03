@@ -68,7 +68,7 @@ Email 为**选配**;未在「系统管理」设置 SMTP 时,只有站内通知(�
 取得最新的 compose 档再重启即可,资料不受影响:
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml
+curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/docker-compose.yml
 docker compose up -d
 docker compose ps          # 应看到六个容器,含 worker 与 worker-ops
 ```

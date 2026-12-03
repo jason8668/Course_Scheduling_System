@@ -180,7 +180,7 @@
       <header class="head">
         <div class="eyebrow">DEPLOYMENT GUIDE</div>
         <h1>常见问题 FAQ</h1>
-        <div class="src">原始档 <code>docs/deploy/faq.md</code> · <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/docs/deploy/faq.md">在 GitHub 上查看</a></div>
+        <div class="src">原始档 <code>docs/deploy/faq.md</code> · <a href="https://github.com/jason8668/Course_Scheduling_System/blob/main/docs/deploy/faq.md">在 GitHub 上查看</a></div>
       </header>
       <h2 id="安装与启动">安装与启动</h2>
       <p><strong>Q:<code>docker compose up -d</code> 后开网页看到「502」或「无法连线」。</strong>
@@ -222,7 +222,7 @@
       <p><strong>Q:导出/备份时出现「维运背景服务(worker-ops)没有在执行」。</strong></p>
       <p>你的 <code>docker-compose.yml</code> 少了 <code>worker-ops</code> 这个容器(多半是用了旧版的 compose 档)。它负责导出、备份、还原、寄信与每日自动备份——没有它,这些功能全都没人处理,而且<strong>每日自动备份是无声停摆的</strong>。</p>
       <p>取得最新的 compose 档再重启即可,资料不受影响:</p>
-      <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml
+      <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/docker-compose.yml
       docker compose up -d
       docker compose ps          # 应看到六个容器,含 worker 与 worker-ops
       </code></pre>
@@ -254,7 +254,7 @@
       <div class="foot">
         本页由 <code>docs/deploy/faq.md</code> 自动产生(<code>scripts/build_docs.py</code>)。
         要修改内容请改 Markdown 原始档,不要直接编辑这份 HTML。<br>
-        排课与调代课系统 · MIT 授权 · <a href="https://github.com/begin0808/Course_Scheduling_System">GitHub</a>
+        排课与调代课系统 · MIT 授权 · <a href="https://github.com/jason8668/Course_Scheduling_System">GitHub</a>
       </div>
     </div>
   </main>
