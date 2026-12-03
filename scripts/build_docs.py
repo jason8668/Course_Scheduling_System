@@ -31,7 +31,7 @@ except ModuleNotFoundError:
 
 REPO = Path(__file__).resolve().parent.parent
 DOCS = REPO / "docs"
-GITHUB_BLOB = "https://github.com/begin0808/Course_Scheduling_System/blob/main/docs/"
+GITHUB_BLOB = "https://github.com/jason8668/Course_Scheduling_System/blob/main/docs/"
 
 # 侧边栏的文件清单。(相对 docs/ 的 .md 路径, 侧边栏显示的短标题)
 GROUPS: list[tuple[str, list[tuple[str, str]]]] = [
@@ -391,7 +391,7 @@ PAGE = """<!doctype html>
       <div class="foot">
         本页由 <code>docs/{src}</code> 自动产生(<code>scripts/build_docs.py</code>)。
         要修改内容请改 Markdown 原始档,不要直接编辑这份 HTML。<br>
-        排课与调代课系统 · MIT 授权 · <a href="https://github.com/begin0808/Course_Scheduling_System">GitHub</a>
+        排课与调代课系统 · MIT 授权 · <a href="https://github.com/jason8668/Course_Scheduling_System">GitHub</a>
       </div>
     </div>
   </main>

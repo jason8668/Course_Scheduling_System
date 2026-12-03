@@ -7,7 +7,7 @@
 # 刻意設計成「下載後執行」而非 curl | sh:這是要進學校主機的東西,
 # 使用者應該能先打開看過內容再跑。
 #
-#   curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.sh
+#   curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.sh
 #   less install.sh          # 先看過
 #   bash install.sh
 #
@@ -27,7 +27,7 @@
 
 set -euo pipefail
 
-REPO_URL="https://github.com/begin0808/Course_Scheduling_System"
+REPO_URL="https://github.com/jason8668/Course_Scheduling_System"
 REF="main"
 INSTALL_PATH="${HOME}/scheduling"
 SCHOOL_NAME=""
@@ -58,7 +58,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-RAW_BASE="https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/${REF}"
+RAW_BASE="https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/${REF}"
 
 # ── 輸出小工具 ────────────────────────────────────────────────
 if [ -t 1 ]; then

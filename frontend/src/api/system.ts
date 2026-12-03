@@ -13,9 +13,9 @@ export interface UpdateStatus {
   error: string // 最近一次查询失败的原因(例如主机不能连外)
 }
 
-export const RELEASES_URL = 'https://github.com/begin0808/Course_Scheduling_System/releases'
+export const RELEASES_URL = 'https://github.com/jason8668/Course_Scheduling_System/releases'
 export const UPGRADE_GUIDE_URL =
-  'https://github.com/begin0808/Course_Scheduling_System/blob/main/docs/deploy/upgrade.md'
+  'https://github.com/jason8668/Course_Scheduling_System/blob/main/docs/deploy/upgrade.md'
 
 export const getVersion = (): Promise<{ version: string }> => apiGet('/system/version')
 

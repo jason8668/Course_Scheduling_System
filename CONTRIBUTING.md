@@ -113,15 +113,15 @@ E2E_BASE_URL=http://localhost:<port> npm run e2e:manual
    ```
 
 4. `v*` 标签触发 CI 的 `images` job,建置并推送**双架构(amd64 + arm64)**映像到 GHCR:
-   - `ghcr.io/begin0808/course_scheduling_system-api`
-   - `ghcr.io/begin0808/course_scheduling_system-worker`
-   - `ghcr.io/begin0808/course_scheduling_system-web`
+   - `ghcr.io/jason8668/course_scheduling_system-api`
+   - `ghcr.io/jason8668/course_scheduling_system-worker`
+   - `ghcr.io/jason8668/course_scheduling_system-web`
 
    每个映像会推 `:latest`、`:<版本标签>`(即 `github.ref_name`)与 `:<commit sha>` 三个 tag。`main` push 仅建 amd64;**版本标签才建双架构**(arm64 走模拟,约需 20 分钟)。
 5. **等映像真的上架再建 Release**——标签推上去的当下映像还在建,太早公开连结会让人 `docker compose pull` 扑空。确认方式:
 
    ```bash
-   docker buildx imagetools inspect ghcr.io/begin0808/course_scheduling_system-api:<版本> | grep Platform
+   docker buildx imagetools inspect ghcr.io/jason8668/course_scheduling_system-api:<版本> | grep Platform
    ```
 
 6. 在 GitHub 建立 Release,关联该标签,贴上该版 CHANGELOG 内容,勾选 **Set as the latest release**。

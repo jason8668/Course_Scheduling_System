@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     # Release 信息,不送出任何学校资料;不想让主机连外可设 false(v1.2.3)。
     update_check_enabled: bool = True
     update_check_url: str = (
-        "https://api.github.com/repos/begin0808/Course_Scheduling_System/releases/latest"
+        "https://api.github.com/repos/jason8668/Course_Scheduling_System/releases/latest"
     )
 
     @model_validator(mode="after")

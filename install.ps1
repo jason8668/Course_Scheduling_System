@@ -23,7 +23,7 @@
     完全不互動(供自動化或重建環境使用)。
 
 .LINK
-    https://github.com/begin0808/Course_Scheduling_System
+    https://github.com/jason8668/Course_Scheduling_System
 #>
 [CmdletBinding()]
 param(
@@ -54,8 +54,8 @@ Set-StrictMode -Version Latest
 # 舊版 Windows 預設不啟用 TLS 1.2,不設會連不上 GitHub
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$RepoUrl = 'https://github.com/begin0808/Course_Scheduling_System'
-$RawBase = "https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/$Ref"
+$RepoUrl = 'https://github.com/jason8668/Course_Scheduling_System'
+$RawBase = "https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/$Ref"
 
 # PowerShell 5.1 的地雷:對原生程式做 2>&1 時,stderr 的每一行都會被包成 ErrorRecord,
 # 在 $ErrorActionPreference='Stop' 之下會直接拋例外——即使該程式回傳 0。
