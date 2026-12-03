@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ActualDay } from '@/api/timetables'
-import { minutesOf, resolveNowOverview } from './nowOverview'
+import type { ActualDay, ActualSlot } from '@/api/timetables'
+import { groupSlotsByGrade, minutesOf, parseClassOrder, resolveNowOverview, sortSlotsByClass } from './nowOverview'
 import type { PeriodLike } from './nowOverview'
 
 const PERIODS: PeriodLike[] = [
@@ -50,6 +50,61 @@ describe('minutesOf', () => {
   })
 })
 
+describe('parseClassOrder', () => {
+  it('中文年级 + 阿拉伯班号', () => {
+    expect(parseClassOrder('七年级1班')).toEqual({ grade: 7, classNo: 1 })
+    expect(parseClassOrder('八年级10班')).toEqual({ grade: 8, classNo: 10 })
+  })
+
+  it('阿拉伯年级、中文班号、带空格都能解析', () => {
+    expect(parseClassOrder('7年级1班')).toEqual({ grade: 7, classNo: 1 })
+    expect(parseClassOrder('七年级一班')).toEqual({ grade: 7, classNo: 1 })
+    expect(parseClassOrder('九年级 3 班')).toEqual({ grade: 9, classNo: 3 })
+  })
+
+  it('缺一项时那一项为 null,全无时都为 null', () => {
+    expect(parseClassOrder('1班')).toEqual({ grade: null, classNo: 1 })
+    expect(parseClassOrder('七年级')).toEqual({ grade: 7, classNo: null })
+    expect(parseClassOrder('实验班')).toEqual({ grade: null, classNo: null })
+  })
+})
+
+function slot(className: string, subject = '语文'): ActualSlot {
+  return {
+    period_no: 2, class_unit_id: 0, class_name: className, subject,
+    teacher_ids: [1], teacher_names: ['张老师'], room_name: null, origin: 'base', note: '',
+  }
+}
+
+describe('sortSlotsByClass', () => {
+  it('年级升序、班号升序,10班排在2班后', () => {
+    const sorted = sortSlotsByClass([
+      slot('八年级2班'), slot('七年级10班'), slot('七年级2班'), slot('九年级1班'), slot('七年级1班'),
+    ])
+    expect(sorted.map((s) => s.class_name)).toEqual([
+      '七年级1班', '七年级2班', '七年级10班', '八年级2班', '九年级1班',
+    ])
+  })
+
+  it('解析不出来的排最后、保持原相对顺序,原数组不动', () => {
+    const input = [slot('实验班'), slot('七年级1班'), slot('兴趣班')]
+    const sorted = sortSlotsByClass(input)
+    expect(sorted.map((s) => s.class_name)).toEqual(['七年级1班', '实验班', '兴趣班'])
+    expect(input[0].class_name).toBe('实验班')
+  })
+})
+
+describe('groupSlotsByGrade', () => {
+  it('按年级分组,年级标题中文,其他班级放最后', () => {
+    const groups = groupSlotsByGrade([
+      slot('八年级1班'), slot('七年级2班'), slot('实验班'), slot('七年级1班'),
+    ])
+    expect(groups.map((g) => g.label)).toEqual(['七年级', '八年级', '其他班级'])
+    expect(groups[0].slots.map((s) => s.class_name)).toEqual(['七年级1班', '七年级2班'])
+    expect(groups[2].slots.map((s) => s.class_name)).toEqual(['实验班'])
+  })
+})
+
 describe('resolveNowOverview', () => {
   it('课表没发布时直接说明', () => {
     const r = resolveNowOverview({ today: null, periods: PERIODS, totalClasses: 2, published: false, now: at(8, 10) })
@@ -94,6 +149,21 @@ describe('resolveNowOverview', () => {
     expect(r.slots[0].subject).toBe('语文')
     expect(r.noLessonCount).toBe(1)
     expect(r.message).toContain('第 2 节')
+  })
+
+  it('展示的那一节按班级排好序', () => {
+    const r = resolveNowOverview({
+      today: day({
+        slots: [
+          { period_no: 2, class_unit_id: 4, class_name: '八年级2班', subject: '科学', teacher_ids: [4], teacher_names: ['赵老师'], room_name: null, origin: 'base', note: '' },
+          { period_no: 2, class_unit_id: 2, class_name: '七年级2班', subject: '数学', teacher_ids: [2], teacher_names: ['李老师'], room_name: '201', origin: 'substitute', note: '' },
+          { period_no: 2, class_unit_id: 1, class_name: '七年级1班', subject: '语文', teacher_ids: [1], teacher_names: ['张老师'], room_name: null, origin: 'base', note: '' },
+          { period_no: 2, class_unit_id: 5, class_name: '实验班', subject: '美术', teacher_ids: [5], teacher_names: ['陈老师'], room_name: null, origin: 'base', note: '' },
+        ],
+      }),
+      periods: PERIODS, totalClasses: 4, published: true, now: at(8, 10),
+    })
+    expect(r.slots.map((s) => s.class_name)).toEqual(['七年级1班', '七年级2班', '八年级2班', '实验班'])
   })
 
   it('课间时展示下一节', () => {

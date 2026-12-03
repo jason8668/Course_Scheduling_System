@@ -65,14 +65,37 @@ describe('NowOverviewCard', () => {
     wrapper.unmount()
   })
 
-  it('正在上课时列出各班本节的课,代课打标签,没课班数写出来', () => {
+  it('正在上课时按年级分组列出各班本节的课,代课打标签,没课班数写出来', () => {
     const wrapper = mountCard()
     const text = wrapper.text()
     expect(text).toContain('现在是第 2 节')
-    expect(text).toContain('语文 · 七年级1班 · 张老师')
-    expect(text).toContain('数学 · 七年级2班 · 李老师')
+    expect(text).toContain('七年级')
+    expect(text).toContain('七年级1班')
+    expect(text).toContain('语文')
+    expect(text).toContain('张老师')
+    expect(text).not.toContain('语文 · 七年级1班 · 张老师')
     expect(text).toContain('代课')
     expect(text).toContain('另有 1 个班本节没课')
+    wrapper.unmount()
+  })
+
+  it('多年级时年级组升序,行内班级在科目前面', () => {
+    const wrapper = mountCard({
+      today: day({
+        slots: [
+          { period_no: 2, class_unit_id: 4, class_name: '八年级1班', subject: '科学', teacher_ids: [4], teacher_names: ['赵老师'], room_name: null, origin: 'base', note: '' },
+          { period_no: 2, class_unit_id: 2, class_name: '七年级2班', subject: '数学', teacher_ids: [2], teacher_names: ['李老师'], room_name: '201', origin: 'substitute', note: '' },
+          { period_no: 2, class_unit_id: 1, class_name: '七年级1班', subject: '语文', teacher_ids: [1], teacher_names: ['张老师'], room_name: null, origin: 'base', note: '' },
+        ],
+      }),
+      totalClasses: 3,
+    })
+    const text = wrapper.text()
+    expect(text.indexOf('七年级')).toBeLessThan(text.indexOf('八年级'))
+    // 第一组第一行:班级在前、科目在后,教室无值显示 —
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[1].findAll('td').map((td) => td.text())).toEqual(['七年级1班', '语文', '张老师', '—', ''])
+    expect(rows[2].findAll('td').map((td) => td.text())).toEqual(['七年级2班', '数学', '李老师', '201', '代课'])
     wrapper.unmount()
   })
 

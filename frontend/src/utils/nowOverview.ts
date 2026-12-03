@@ -48,6 +48,79 @@ export interface NowOverview {
   noLessonCount: number
 }
 
+/** 班名解析结果:年级与班号都是数字,解析不出来为 null。 */
+export interface ClassOrder {
+  grade: number | null
+  classNo: number | null
+}
+
+const CN_NUM: Record<string, number> = {
+  一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10,
+}
+const CN_LABEL = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二']
+
+function numToken(s: string): number | null {
+  if (/^\d+$/.test(s)) return Number(s)
+  if (s.length === 1 && CN_NUM[s] !== undefined) return CN_NUM[s]
+  return null
+}
+
+/** 从班名解析年级与班号:「七年级1班」「7年级1班」「八年级 3 班」都能排;
+ * 解析不出来的那一项为 null(排最后)。班名是自由文本,解析失败不报错。 */
+export function parseClassOrder(className: string): ClassOrder {
+  const gradeMatch = className.match(/([一二三四五六七八九十\d]+)\s*年级/)
+  const classMatch = className.match(/(\d+|[一二三四五六七八九十])\s*班/)
+  return {
+    grade: gradeMatch ? numToken(gradeMatch[1]) : null,
+    classNo: classMatch ? numToken(classMatch[1]) : null,
+  }
+}
+
+function cmpNum(a: number | null, b: number | null): number {
+  if (a === null && b === null) return 0
+  if (a === null) return 1
+  if (b === null) return -1
+  return a - b
+}
+
+/** 按班级排序:年级升序,年级内班号升序(数字比,「10班」排在「2班」后);
+ * 解析不出来的排最后、保持原相对顺序。不改原数组。 */
+export function sortSlotsByClass(slots: ActualSlot[]): ActualSlot[] {
+  return [...slots]
+    .map((s, i) => ({ s, i, o: parseClassOrder(s.class_name) }))
+    .sort((a, b) => {
+      const g = cmpNum(a.o.grade, b.o.grade)
+      if (g !== 0) return g
+      const c = cmpNum(a.o.classNo, b.o.classNo)
+      if (c !== 0) return c
+      return a.i - b.i
+    })
+    .map((x) => x.s)
+}
+
+export interface GradeGroup {
+  grade: number | null
+  label: string
+  slots: ActualSlot[]
+}
+
+export function gradeLabel(grade: number | null): string {
+  if (grade === null) return '其他班级'
+  return `${CN_LABEL[grade] ?? grade}年级`
+}
+
+/** 按年级分组(入参先按班级排好;同一年级的排在一起,解析不出年级的进「其他班级」放最后)。 */
+export function groupSlotsByGrade(slots: ActualSlot[]): GradeGroup[] {
+  const groups: GradeGroup[] = []
+  for (const s of sortSlotsByClass(slots)) {
+    const { grade } = parseClassOrder(s.class_name)
+    const last = groups[groups.length - 1]
+    if (last && last.grade === grade) last.slots.push(s)
+    else groups.push({ grade, label: gradeLabel(grade), slots: [s] })
+  }
+  return groups
+}
+
 /** "HH:MM" 或 "HH:MM:SS" → 当天分钟数。 */
 export function minutesOf(t: string): number {
   const [h = '0', m = '0'] = t.split(':')
@@ -100,7 +173,7 @@ export function resolveNowOverview(input: NowOverviewInput): NowOverview {
     message,
     periodNo: p.period_no,
     periodRange: fmtRange(p.start_time, p.end_time),
-    slots: slotsOf(p.period_no),
+    slots: sortSlotsByClass(slotsOf(p.period_no)),
     noLessonCount: noLessonCount(p.period_no),
   })
 
