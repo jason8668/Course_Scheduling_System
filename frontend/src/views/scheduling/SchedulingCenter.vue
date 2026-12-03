@@ -1280,14 +1280,16 @@ onUnmounted(() => {
         </n-space>
         <div class="wb-layout">
           <div class="ios-card" style="flex: 1; min-width: 0">
-            <n-empty v-if="periods.length === 0" description="此学期尚无节次表" style="padding: 24px 0" />
-            <TimetableGrid
-              v-else
-              :periods="gridPeriods" :num-weekdays="numWeekdays" :entries="visibleEntries"
-              :dragging="dragging" :feedback="feedback" :readonly="readonly"
-              @dragstart="onGridDragStart" @dragend="clearDrag"
-              @check="onCheck" @drop="onDrop" @select="onSelect"
-            />
+            <div class="ios-card-body">
+              <n-empty v-if="periods.length === 0" description="此学期尚无节次表" style="padding: 24px 0" />
+              <TimetableGrid
+                v-else
+                :periods="gridPeriods" :num-weekdays="numWeekdays" :entries="visibleEntries"
+                :dragging="dragging" :feedback="feedback" :readonly="readonly"
+                @dragstart="onGridDragStart" @dragend="clearDrag"
+                @check="onCheck" @drop="onDrop" @select="onSelect"
+              />
+            </div>
           </div>
           <div
             v-if="!readonly" class="ios-card wb-tray"

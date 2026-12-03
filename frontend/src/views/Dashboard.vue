@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NAlert, NButton, NEmpty, NSelect, NSpace, NStatistic, NTag, NText } from 'naive-ui'
+import { NAlert, NButton, NCollapse, NCollapseItem, NEmpty, NSelect, NSpace, NStatistic, NTabPane, NTabs, NTag, NText } from 'naive-ui'
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listSemesters } from '@/api/semesters'
@@ -40,6 +40,8 @@ const semester = ref<SemesterListItem | null>(null)
 const summary = ref<SemesterSummary | null>(null)
 const board = ref<DailyBoard | null>(null)
 const loading = ref(true)
+const activeTab = ref<'today' | 'week'>('today')
+const expandedWorkdays = ref<string[]>([])
 
 const boardDateLabel = computed(() =>
   board.value ? `${board.value.date}(${WEEKDAYS[board.value.weekday % 7]})` : '')
@@ -232,6 +234,8 @@ const weekAffected = computed(() => weekShaped.value.affected)
 const pendingWorkdays = ref<Workday[]>([])
 const actualWeek = ref<ActualDay[]>([])
 const weekWorkdays = computed(() => actualWeek.value.filter((d) => d.workday_title))
+const hasWorkdaySections = computed(() =>
+  (canManage.value && pendingWorkdays.value.length > 0) || weekWorkdays.value.length > 0)
 function weekWorkdaySlots(day: ActualDay) {
   const tid = effectiveTeacherId.value
   if (tid == null) return day.slots
@@ -302,11 +306,43 @@ onMounted(() => {
       <NotificationWidget v-if="weekMe && weekSemester" :semester-id="weekSemester.id" />
     </div>
 
+    <n-tabs
+      v-model:value="activeTab" type="line" animated style="margin-top: 16px"
+      data-testid="dash-tabs"
+    >
+      <n-tab-pane name="today" tab="今日" />
+      <n-tab-pane name="week" tab="本周" />
+    </n-tabs>
+
+    <div v-show="activeTab === 'today'" data-testid="dash-tab-today">
     <!-- 现在这一节(W4):此刻各班在上什么课,已套用当天调代课;放最前面,组长早上扫一眼就知道当前状况。 -->
     <NowOverviewCard
       :loading="weekLoading" :published="!!weekData" :today="todayActual"
       :periods="nowPeriods" :total-classes="weekData?.classes.length ?? 0"
     />
+
+    <section v-if="semester && board" class="ios-section" data-testid="dash-today">
+      <div class="ios-section-title">今日调代课 · {{ boardDateLabel }}</div>
+      <div class="ios-card">
+        <div class="ios-card-body">
+      <n-space v-if="board.entries.length" vertical>
+        <n-space align="center">
+          <n-statistic label="今日异动" :value="board.entries.length" />
+          <n-tag v-if="pendingCount" type="warning" data-testid="dash-pending">
+            尚有 {{ pendingCount }} 节待安排
+          </n-tag>
+          <n-tag v-else type="success">今日皆已安排</n-tag>
+        </n-space>
+        <div>
+          <n-button type="primary" @click="router.push({ name: 'daily-board' })">
+            查看今日看板
+          </n-button>
+        </div>
+      </n-space>
+      <n-empty v-else description="今日无调代课" data-testid="dash-noboard" />
+        </div>
+      </div>
+    </section>
 
     <section
       v-if="weekMe && (hoursMonth || hoursSemester)"
@@ -336,6 +372,15 @@ onMounted(() => {
       </div>
     </section>
 
+    <!-- 仪表板教师个人节(2026-10-30 再定):请假/代课/调课已搬到调课管理页,
+      通知已改成右上角小框,故这里只剩行政值日(只给行政岗位/管理员显示)
+      与提醒设置(最后);管理员看不到这些个人节,仪表板对管理员仍是概览。 -->
+    <TeacherHomeSections
+      v-if="weekMe && weekSemester" :semester-id="weekSemester.id" :teacher-id="weekMe.id"
+    />
+    </div>
+
+    <div v-show="activeTab === 'week'" data-testid="dash-tab-week">
     <section class="ios-section" data-testid="dash-week">
       <div class="ios-section-title"><span>{{ weekTitle }}</span><span style="font-size: 13px; font-weight: 400">{{ weekRangeLabel }}</span></div>
       <div class="ios-card">
@@ -418,78 +463,66 @@ onMounted(() => {
       </div>
     </section>
 
-    <section v-if="canManage && pendingWorkdays.length" class="ios-section" data-testid="dash-workdays">
-      <div class="ios-section-title">调休日待复制课表</div>
-      <div class="ios-card">
-        <div class="ios-card-body">
-          <n-alert type="warning" style="margin-bottom: 8px">
-            {{ pendingWorkdays.length }} 个调休上班日在 14 天内还没复制课表,实际课表那天会是空的。
-          </n-alert>
-          <div v-for="w in pendingWorkdays" :key="w.date" class="ios-row">
-            <div class="ios-row-main">
-              <div class="ios-row-title">{{ w.date }} {{ w.title }}</div>
-            </div>
-          </div>
-          <n-button type="primary" @click="router.push({ name: 'scheduling-center', hash: '#sc-workday' })">
-            去排课中心复制
-          </n-button>
-        </div>
-      </div>
-    </section>
-
-    <section v-if="weekWorkdays.length" class="ios-section" data-testid="dash-week-workdays">
-      <div class="ios-section-title">本周调休日实际课表</div>
-      <div class="ios-card">
-        <div class="ios-card-body">
-          <div v-for="d in weekWorkdays" :key="d.date">
-            <div class="ios-row-title" style="margin-top: 8px">
-              {{ d.date }} {{ d.workday_title }}
-              <n-tag v-if="d.workday_pending" type="warning" size="small">尚未复制课表</n-tag>
-            </div>
-            <n-empty v-if="!weekWorkdaySlots(d).length" description="这天没有你的课" />
-            <div v-for="s in weekWorkdaySlots(d)" :key="`${s.class_unit_id}-${s.period_no}`" class="ios-row">
+    <section v-if="hasWorkdaySections" class="ios-section">
+      <n-collapse
+        v-model:expanded-names="expandedWorkdays" class="ios-collapse"
+        data-testid="dash-workday-fold"
+      >
+        <n-collapse-item name="workdays">
+          <template #header>
+            <div class="ios-row" style="flex: 1; padding: 0">
               <div class="ios-row-main">
-                <div class="ios-row-title">
-                  第{{ s.period_no }}节 {{ s.subject }} · {{ s.class_name }}
-                  <span v-if="s.room_name"> · {{ s.room_name }}</span>
-                </div>
-                <div v-if="s.note" class="ios-row-sub">{{ s.note }}</div>
+                <span class="ios-row-title">调休日课表</span>
+                <span v-if="canManage && pendingWorkdays.length" class="ios-chip-warn ios-chip" style="margin-left: 8px">待复制 {{ pendingWorkdays.length }} 个调休日</span>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
+          </template>
+          <section v-if="canManage && pendingWorkdays.length" class="ios-section" style="margin-top: 12px" data-testid="dash-workdays">
+            <div class="ios-section-title">调休日待复制课表</div>
+            <div class="ios-card">
+              <div class="ios-card-body">
+                <n-alert type="warning" style="margin-bottom: 8px">
+                  {{ pendingWorkdays.length }} 个调休上班日在 14 天内还没复制课表,实际课表那天会是空的。
+                </n-alert>
+                <div v-for="w in pendingWorkdays" :key="w.date" class="ios-row">
+                  <div class="ios-row-main">
+                    <div class="ios-row-title">{{ w.date }} {{ w.title }}</div>
+                  </div>
+                </div>
+                <n-button type="primary" @click="router.push({ name: 'scheduling-center', hash: '#sc-workday' })">
+                  去排课中心复制
+                </n-button>
+              </div>
+            </div>
+          </section>
+          <section v-if="weekWorkdays.length" class="ios-section" data-testid="dash-week-workdays">
+            <div class="ios-section-title">本周调休日实际课表</div>
+            <div class="ios-card">
+              <div class="ios-card-body">
+                <div v-for="d in weekWorkdays" :key="d.date">
+                  <div class="ios-row-title" style="margin-top: 8px">
+                    {{ d.date }} {{ d.workday_title }}
+                    <n-tag v-if="d.workday_pending" type="warning" size="small">尚未复制课表</n-tag>
+                  </div>
+                  <n-empty v-if="!weekWorkdaySlots(d).length" description="这天没有你的课" />
+                  <div v-for="s in weekWorkdaySlots(d)" :key="`${s.class_unit_id}-${s.period_no}`" class="ios-row">
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">
+                        第{{ s.period_no }}节 {{ s.subject }} · {{ s.class_name }}
+                        <span v-if="s.room_name"> · {{ s.room_name }}</span>
+                      </div>
+                      <div v-if="s.note" class="ios-row-sub">{{ s.note }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+        </n-collapse-item>
+      </n-collapse>
     </section>
+    </div>
 
-    <section v-if="semester && board" class="ios-section" data-testid="dash-today">
-      <div class="ios-section-title">今日调代课 · {{ boardDateLabel }}</div>
-      <div class="ios-card">
-        <div class="ios-card-body">
-      <n-space v-if="board.entries.length" vertical>
-        <n-space align="center">
-          <n-statistic label="今日异动" :value="board.entries.length" />
-          <n-tag v-if="pendingCount" type="warning" data-testid="dash-pending">
-            尚有 {{ pendingCount }} 节待安排
-          </n-tag>
-          <n-tag v-else type="success">今日皆已安排</n-tag>
-        </n-space>
-        <div>
-          <n-button type="primary" @click="router.push({ name: 'daily-board' })">
-            查看今日看板
-          </n-button>
-        </div>
-      </n-space>
-      <n-empty v-else description="今日无调代课" data-testid="dash-noboard" />
-        </div>
-      </div>
-    </section>
-
-    <!-- 仪表板教师个人节(2026-10-30 再定):请假/代课/调课已搬到调课管理页,
-      通知已改成右上角小框,故这里只剩行政值日(只给行政岗位/管理员显示)
-      与提醒设置(最后);管理员看不到这些个人节,仪表板对管理员仍是概览。 -->
-    <TeacherHomeSections
-      v-if="weekMe && weekSemester" :semester-id="weekSemester.id" :teacher-id="weekMe.id"
-    />
   </div>
 </template>
 

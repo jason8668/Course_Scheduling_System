@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
-  NButton, NDivider, NEmpty, NInput, NInputNumber, NModal, NPopconfirm, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
+  NButton, NDivider, NEmpty, NInput, NInputNumber, NModal, NPagination, NPopconfirm, NSelect, NSpace, NSwitch, NTag, NText, useMessage,
 } from 'naive-ui'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import type { ApiError } from '@/api/client'
 import {
   createTeacher, deleteTeacher, getTeacherAccount, getTeacherDeleteImpact,
@@ -36,6 +36,19 @@ const gradeOptions = Array.from({ length: 12 }, (_, i) => ({
 async function reload() {
   items.value = await listTeachers(props.semesterId, search.value || undefined)
 }
+// 教师列表分页:每页 20 条。删到某页没数据时自动回到有数据的页。
+const PAGE_SIZE = 20
+const page = ref(1)
+const pageCount = computed(() => Math.max(1, Math.ceil(items.value.length / PAGE_SIZE)))
+const pagedItems = computed(() => items.value.slice(
+  (page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+watch(items, () => {
+  if (page.value > pageCount.value) page.value = pageCount.value
+})
+async function onSearchInput() {
+  page.value = 1
+  await reload()
+}
 // 全体升一年级确认框里各年级会动的人数(一人多年级时各计一次)
 const promoteCounts = computed(() => {
   const counts: Record<number, number> = {}
@@ -58,8 +71,10 @@ onMounted(async () => {
   await reload()
   // 直达链接:找到该教师就直接打开时段规则(超载)或编辑(超课时)弹窗;找不到就什么都不做
   if (props.focusTeacherId) {
-    const t = items.value.find((x) => x.id === props.focusTeacherId)
-    if (t) {
+    const idx = items.value.findIndex((x) => x.id === props.focusTeacherId)
+    if (idx >= 0) {
+      page.value = Math.floor(idx / PAGE_SIZE) + 1 // 翻到该教师所在页
+      const t = items.value[idx]
       if (props.focusOpen === 'edit') await openEdit(t)
       else openRules(t)
     }
@@ -195,7 +210,7 @@ function openRules(t: Teacher) {
 <template>
   <n-space vertical>
     <n-space>
-      <n-input v-model:value="search" placeholder="搜索教师姓名" clearable style="width: 200px" @input="reload" />
+      <n-input v-model:value="search" placeholder="搜索教师姓名" clearable style="width: 200px" @input="onSearchInput" />
       <n-button type="primary" round data-testid="teacher-add" @click="openCreate">新增教师</n-button>
       <n-popconfirm @positive-click="promoteAll">
         <template #trigger>
@@ -214,7 +229,7 @@ function openRules(t: Teacher) {
     <div class="ios-card">
       <n-empty v-if="items.length === 0" description="尚无教师" style="padding: 24px 0" />
       <template v-else>
-        <div v-for="t in items" :key="t.id" class="ios-row">
+        <div v-for="t in pagedItems" :key="t.id" class="ios-row">
           <div class="ios-row-main">
             <span class="ios-row-title">
               {{ t.name }}
@@ -258,6 +273,10 @@ function openRules(t: Teacher) {
           </n-popconfirm>
         </div>
       </template>
+      <n-pagination
+        v-if="pageCount > 1" v-model:page="page" :page-count="pageCount"
+        size="small" data-testid="teacher-pagination" style="margin-top: 12px; justify-content: flex-end"
+      />
     </div>
 
     <n-modal v-model:show="show" preset="card" :title="editingId ? '编辑教师' : '新增教师'" style="max-width: 460px">
