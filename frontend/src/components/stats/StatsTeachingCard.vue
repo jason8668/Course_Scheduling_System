@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { NButton, NEmpty, NSelect, NSpace } from 'naive-ui'
+import { NButton, NEmpty, NPagination, NSelect, NSpace } from 'naive-ui'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { listClassUnits, listTeachers } from '@/api/basedata'
@@ -20,6 +20,17 @@ const teachers = ref<{ label: string; value: number }[]>([])
 const grades = ref<{ label: string; value: number }[]>([])
 const report = ref<TeachingHoursReport | null>(null)
 
+// 汇总表分页：57 位老师全摊开太长，每页 15 条。
+const PAGE_SIZE = 15
+const page = ref(1)
+const teachersList = computed(() => report.value?.teachers ?? [])
+const pageCount = computed(() => Math.max(1, Math.ceil(teachersList.value.length / PAGE_SIZE)))
+const pagedTeachers = computed(() => teachersList.value.slice(
+  (page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+watch(teachersList, () => {
+  if (page.value > pageCount.value) page.value = pageCount.value
+})
+
 const router = useRouter()
 
 // 打印页与本卡查同一接口、同一条件:范围直接沿用统计中心给的 scope,
@@ -39,6 +50,7 @@ function onPrint() {
 }
 
 async function reload() {
+  page.value = 1
   if (!props.semesterId) {
     report.value = null
     return
@@ -93,13 +105,17 @@ const byGradeText = computed(() => (r: Record<string, number>) =>
           <tr><th>老师</th><th>已上节数</th><th>分年级</th></tr>
         </thead>
         <tbody>
-          <tr v-for="t in report.teachers" :key="t.teacher_id">
+          <tr v-for="t in pagedTeachers" :key="t.teacher_id">
             <td>{{ t.teacher_name }}</td>
             <td>{{ t.total }}</td>
             <td>{{ byGradeText(t.by_grade) || '—' }}</td>
           </tr>
         </tbody>
       </table>
+      <n-pagination
+        v-if="pageCount > 1" v-model:page="page" :page-count="pageCount"
+        size="small" data-testid="stats-teach-pagination" style="margin-top: 12px; justify-content: flex-end"
+      />
     </template>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { NButton, NCollapse, NCollapseItem, NEmpty, NSelect, NSpace } from 'naive-ui'
-import { onMounted, ref, watch } from 'vue'
+import { NButton, NCollapse, NCollapseItem, NEmpty, NPagination, NSelect, NSpace } from 'naive-ui'
+import { computed, onMounted, ref, watch } from 'vue'
 import { listTeachers } from '@/api/basedata'
 import { getStatsRange, statsExportUrl } from '@/api/substitutionStats'
 import type { RangeReport } from '@/api/substitutionStats'
@@ -17,7 +17,19 @@ const teacherId = ref<number | null>(null)
 const teachers = ref<{ label: string; value: number }[]>([])
 const report = ref<RangeReport | null>(null)
 
+// 汇总表分页：57 位老师全摊开太长，每页 15 条。
+const PAGE_SIZE = 15
+const page = ref(1)
+const summaries = computed(() => report.value?.summaries ?? [])
+const pageCount = computed(() => Math.max(1, Math.ceil(summaries.value.length / PAGE_SIZE)))
+const pagedSummaries = computed(() => summaries.value.slice(
+  (page.value - 1) * PAGE_SIZE, page.value * PAGE_SIZE))
+watch(summaries, () => {
+  if (page.value > pageCount.value) page.value = pageCount.value
+})
+
 async function reload() {
+  page.value = 1
   if (!props.semesterId || !props.dateFrom || !props.dateTo) {
     report.value = null
     return
@@ -61,21 +73,27 @@ onMounted(reload)
       </n-button>
     </n-space>
     <n-empty v-if="!report || !report.summaries.length" description="该范围内没有代课纪录" style="padding: 12px 0" />
-    <table v-else class="ios-table">
-      <thead>
-        <tr><th>老师</th><th>代课节数</th><th>计费节数</th><th>日薪天数</th><th>日薪共代节数</th><th>分担天数</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="s in report.summaries" :key="s.teacher_id">
-          <td>{{ s.teacher_name }}</td>
-          <td>{{ s.handled_count }}</td>
-          <td>{{ s.billable_count }}</td>
-          <td>{{ s.daily_days }}</td>
-          <td>{{ s.daily_periods }}</td>
-          <td>{{ s.daily_shared_days }}</td>
-        </tr>
-      </tbody>
-    </table>
+    <template v-else>
+      <table class="ios-table">
+        <thead>
+          <tr><th>老师</th><th>代课节数</th><th>计费节数</th><th>日薪天数</th><th>日薪共代节数</th><th>分担天数</th></tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in pagedSummaries" :key="s.teacher_id">
+            <td>{{ s.teacher_name }}</td>
+            <td>{{ s.handled_count }}</td>
+            <td>{{ s.billable_count }}</td>
+            <td>{{ s.daily_days }}</td>
+            <td>{{ s.daily_periods }}</td>
+            <td>{{ s.daily_shared_days }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <n-pagination
+        v-if="pageCount > 1" v-model:page="page" :page-count="pageCount"
+        size="small" data-testid="stats-sub-pagination" style="margin-top: 12px; justify-content: flex-end"
+      />
+    </template>
     <n-collapse v-if="report && report.details.length" style="margin-top: 8px">
       <n-collapse-item title="明细" name="details">
         <table class="ios-table">
