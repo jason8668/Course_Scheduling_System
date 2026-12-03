@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {
-  NAlert, NButton, NButtonGroup, NDatePicker, NEmpty, NRadioButton, NRadioGroup, NSelect, NSpace, NTag, NText,
+  NAlert, NButton, NButtonGroup, NDatePicker, NEmpty, NRadioButton, NRadioGroup, NSelect, NSpace, NTabPane, NTabs, NTag, NText,
   useMessage,
 } from 'naive-ui'
 import { classLabel } from '@/utils/labels'
@@ -124,6 +124,12 @@ const overview = computed(() =>
     shownEntries.value,
     currentSemester.value?.current_week_parity ?? null,
   ))
+// 左栏 tab(2026-12-03):「课时」放总节数与各科节数,第二个 tab 放跟视图走
+// 的那张表(任课老师/所教班级/场地使用);切视图时回到「课时」。
+const railTab = ref<'hours' | 'people'>('hours')
+const railPeopleTab = computed(() =>
+  view.value === 'class' ? '任课老师' : view.value === 'teacher' ? '所教班级' : '场地使用')
+watch(view, () => { railTab.value = 'hours' })
 const weekDays = ref<ActualDay[] | null>(null)
 const weekRange = ref<{ from: string; to: string } | null>(null)
 const weekLoading = ref(false)
@@ -465,52 +471,57 @@ const entries = computed<GridEntry[]>(() => {
             <div class="ios-card">
               <div class="ios-card-body">
                 <div class="tq-rail-title">本周概览</div>
-                <div class="ios-row" data-testid="tq-overview-total">
-                  <div class="ios-row-main">
-                    <div class="ios-row-title">本周共 {{ overview.total }} 节</div>
-                    <div v-if="currentSemester?.current_week_parity" class="ios-row-sub">
-                      本周{{ currentSemester.current_week_parity === 'odd' ? '单周' : '双周' }}
+                <n-tabs v-model:value="railTab" type="line" animated data-testid="tq-rail-tabs">
+                  <n-tab-pane name="hours" tab="课时" />
+                  <n-tab-pane name="people" :tab="railPeopleTab" />
+                </n-tabs>
+                <div v-show="railTab === 'hours'">
+                  <div class="ios-row" data-testid="tq-overview-total">
+                    <div class="ios-row-main">
+                      <div class="ios-row-title">本周共 {{ overview.total }} 节</div>
+                      <div v-if="currentSemester?.current_week_parity" class="ios-row-sub">
+                        本周{{ currentSemester.current_week_parity === 'odd' ? '单周' : '双周' }}
+                      </div>
+                      <div v-else class="ios-row-sub">单双周课按 1 节计</div>
                     </div>
-                    <div v-else class="ios-row-sub">单双周课按 1 节计</div>
                   </div>
-                </div>
-                <div v-for="r in overview.bySubject" :key="r.subject" class="ios-row">
-                  <div class="ios-row-main">
-                    <div class="ios-row-title">{{ r.subject }}</div>
-                  </div>
-                  <span>{{ r.count }} 节</span>
-                </div>
-                <template v-if="view === 'class'">
-                  <div class="tq-rail-sub">任课老师</div>
-                  <div v-for="r in overview.teachersBySubject" :key="r.subject" class="ios-row">
+                  <div v-for="r in overview.bySubject" :key="r.subject" class="ios-row">
                     <div class="ios-row-main">
                       <div class="ios-row-title">{{ r.subject }}</div>
-                      <div class="ios-row-sub">{{ r.teachers.join('、') }}</div>
-                    </div>
-                  </div>
-                </template>
-                <template v-else-if="view === 'teacher'">
-                  <div class="tq-rail-sub">所教班级</div>
-                  <div v-for="r in overview.classesTaught" :key="r.className" class="ios-row">
-                    <div class="ios-row-main">
-                      <div class="ios-row-title">{{ r.className }}</div>
-                      <div class="ios-row-sub">{{ r.subjects.join('、') }}</div>
                     </div>
                     <span>{{ r.count }} 节</span>
                   </div>
-                </template>
-                <template v-else>
-                  <div class="tq-rail-sub">场地使用</div>
-                  <div v-for="r in overview.classesTaught.slice(0, 5)" :key="r.className" class="ios-row">
-                    <div class="ios-row-main">
-                      <div class="ios-row-title">{{ r.className }}</div>
+                </div>
+                <div v-show="railTab === 'people'">
+                  <template v-if="view === 'class'">
+                    <div v-for="r in overview.teachersBySubject" :key="r.subject" class="ios-row">
+                      <div class="ios-row-main">
+                        <div class="ios-row-title">{{ r.subject }}</div>
+                        <div class="ios-row-sub">{{ r.teachers.join('、') }}</div>
+                      </div>
                     </div>
-                    <span>{{ r.count }} 节</span>
-                  </div>
-                  <div v-if="overview.classesTaught.length > 5" class="ios-row-sub">
-                    另有 {{ overview.classesTaught.length - 5 }} 个班
-                  </div>
-                </template>
+                  </template>
+                  <template v-else-if="view === 'teacher'">
+                    <div v-for="r in overview.classesTaught" :key="r.className" class="ios-row">
+                      <div class="ios-row-main">
+                        <div class="ios-row-title">{{ r.className }}</div>
+                        <div class="ios-row-sub">{{ r.subjects.join('、') }}</div>
+                      </div>
+                      <span>{{ r.count }} 节</span>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div v-for="r in overview.classesTaught.slice(0, 5)" :key="r.className" class="ios-row">
+                      <div class="ios-row-main">
+                        <div class="ios-row-title">{{ r.className }}</div>
+                      </div>
+                      <span>{{ r.count }} 节</span>
+                    </div>
+                    <div v-if="overview.classesTaught.length > 5" class="ios-row-sub">
+                      另有 {{ overview.classesTaught.length - 5 }} 个班
+                    </div>
+                  </template>
+                </div>
               </div>
             </div>
           </aside>
