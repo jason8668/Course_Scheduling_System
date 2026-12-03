@@ -140,13 +140,20 @@ def test_prune_removes_tar_with_dump(backup_dir):
     assert "backup_20260102_010101_auto.tar.gz" in removed
 
 
-def test_prune_removes_orphan_tar_but_keeps_preupgrade(backup_dir):
+def test_prune_removes_orphan_tar_including_preupgrade(backup_dir):
+    """孤儿附件包(对应的 .dump 已不在)一并清掉,升级前备份的也不例外——
+    它的 .dump 被轮替掉后,附件包就是孤儿;但 .dump 还在的升级前备份,
+    其附件包必须留下。"""
     _make_tar(backup_dir / "backup_20260101_010101_auto.tar.gz", {"f.txt": b"x"})
     _make_tar(backup_dir / "backup_20260101_010101_preupgrade.tar.gz", {"f.txt": b"x"})
     _touch(backup_dir, "backup_20260102_010101_auto.dump")
+    _touch(backup_dir, "backup_20260102_010101_preupgrade.dump")
+    _make_tar(backup_dir / "backup_20260102_010101_preupgrade.tar.gz", {"f.txt": b"x"})
     removed = bk.prune(keep=30)
     assert "backup_20260101_010101_auto.tar.gz" in removed
-    assert (backup_dir / "backup_20260101_010101_preupgrade.tar.gz").exists()
+    assert "backup_20260101_010101_preupgrade.tar.gz" in removed
+    assert (backup_dir / "backup_20260102_010101_preupgrade.tar.gz").exists()
+    assert (backup_dir / "backup_20260102_010101_preupgrade.dump").exists()
 
 
 # ── 还原:附件解回 ──────────────────────────────────────────

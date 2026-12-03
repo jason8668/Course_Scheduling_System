@@ -5,12 +5,13 @@
 
 - 档名:`backup_YYYYMMDD_HHMMSS_<reason>.dump`,存放于共挂的 volume(config.backup_dir)。
 - 保留 config.backup_keep 份,超出者由旧而新轮替删除。
-  「升级前自动备份」(reason=preupgrade,v1.3.0)不参与轮替,由组长自己决定何时删除。
+  「升级前自动备份」(reason=preupgrade,v1.3.0)也轮替,只留最新 PREUPGRADE_KEEP(3) 份:
+  退回旧版只要最新那一份就够了;2026-11-18 每分钟一次的升级曾攒出一堆内容几乎相同的备份。
 - 还原前先验证档头(custom 格式以 `PGDMP` 开头),非法档案直接拒绝、不动资料库(验收②)。
 - 附件(#83):每份备份另带一个同名附件包 `backup_YYYYMMDD_HHMMSS_<reason>.tar.gz`,
   打包附件落盘目录(`asset_attachment_dir`,默认 /data/asset-attachments)全部文件。
   附件包与 .dump 同进退:轮替删 .dump 时同删附件包,无对应 .dump 的孤儿附件包
-  (preupgrade 除外)也在轮替时清掉;还原 .dump 后如有对应附件包则解回附件目录,
+  (含升级前备份的)也在轮替时清掉;还原 .dump 后如有对应附件包则解回附件目录,
   解包前先把现有附件目录移走备份(防覆盖丢档)。无附件目录或目录为空时跳过打包
   但记日志,备份本身不失败;附件打包/解包失败亦不推翻资料库备份/还原的主流程
   (打包失败只记警告,解包失败则尝试恢复原附件目录后报错)。
@@ -32,6 +33,12 @@ logger = logging.getLogger(__name__)
 
 _NAME_RE = re.compile(r"^backup_(\d{8}_\d{6})_([a-z]+)\.dump$")
 _TAR_RE = re.compile(r"^backup_(\d{8}_\d{6})_([a-z]+)\.tar\.gz$")
+
+# 升级前备份只留最新几份:退回旧版只要最新那一份就够了,多留无益——
+# 2026-11-18 每分钟一次的升级曾在一早上攒出十几份内容几乎相同的备份,
+# 而旧规则又不让轮替碰它们,列表就是这样被堆满的。放这里不放 config.py,
+# 是因为它与 backup_keep 是同一组轮替参数,不必再多一个环境变量。
+PREUPGRADE_KEEP = 3
 
 # 附件落盘目录默认值:并行任务 #12 在 Settings 里加的 `asset_attachment_dir`
 # 尚未落地时用此默认,不报错。
@@ -201,24 +208,30 @@ def list_backups() -> list[BackupInfo]:
 
 
 def prune(keep: int | None = None) -> list[str]:
-    """保留最新 keep 份,删除其余。回传被删档名(含随 .dump 同删的附件包)。"""
+    """保留最新 keep 份,删除其余。回传被删档名(含随 .dump 同删的附件包)。
+    升级前备份也轮替,只留最新 PREUPGRADE_KEEP 份——退回旧版只要最新那一份。
+    """
     keep = settings.backup_keep if keep is None else keep
-    # 升级前备份是退回旧版的依据,每日备份满 30 份也不能把它挤掉
-    backups = [b for b in list_backups() if b.reason != "preupgrade"]
     removed = []
-    for info in backups[keep:]:
-        for path in (os.path.join(_dir(), info.name),
-                     os.path.join(_dir(), attachment_tar_name(info.name))):
-            try:
-                os.remove(path)
-                removed.append(os.path.basename(path))
-            except OSError:
-                pass
+    all_backups = list_backups()
+    # 两类分开轮替:每日/手动备份留 keep 份,升级前备份只留 PREUPGRADE_KEEP 份
+    for group, group_keep in (
+        ([b for b in all_backups if b.reason != "preupgrade"], keep),
+        ([b for b in all_backups if b.reason == "preupgrade"], PREUPGRADE_KEEP),
+    ):
+        for info in group[group_keep:]:
+            for path in (os.path.join(_dir(), info.name),
+                         os.path.join(_dir(), attachment_tar_name(info.name))):
+                try:
+                    os.remove(path)
+                    removed.append(os.path.basename(path))
+                except OSError:
+                    pass
     # 孤儿附件包:对应的 .dump 已不在(例如经删除端点只删了 .dump),一并清掉;
-    # preupgrade 的附件包与其 .dump 一样由组长自己决定何时删除,不动。
+    # 升级前备份的附件包也一样——它的 .dump 被轮替掉后,附件包就是孤儿。
     for f in os.listdir(_dir()):
         m = _TAR_RE.match(f)
-        if m is None or m.group(2) == "preupgrade":
+        if m is None:
             continue
         dump_sibling = os.path.join(_dir(), f[: -len(".tar.gz")] + ".dump")
         if not os.path.exists(dump_sibling):

@@ -2,7 +2,7 @@
 
 v1.3.0 首次改动资料表结构,用 latest 映像的学校看不到「升级前请备份」的说明,
 所以 api 容器启动时由系统自己在升级前备份。用户定案:备份失败照常升级并提示;
-升级前备份不参与每日备份的轮替。
+升级前备份也轮替,只留最新 3 份(退回旧版只要最新那一份)。
 """
 
 import os
@@ -62,7 +62,7 @@ def test_no_backup_on_a_fresh_install():
     assert out.upgraded and out.backup == "" and out.error == ""
 
 
-# ── 升级前备份不参与轮替 ────────────────
+# ── 升级前备份也轮替,只留最新 3 份 ────────────────
 @pytest.fixture
 def backup_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(backup.settings, "backup_dir", str(tmp_path))
@@ -73,19 +73,34 @@ def _touch(d, name):
     (d / name).write_bytes(b"PGDMP")
 
 
-def test_rotation_never_removes_the_pre_upgrade_backup(backup_dir):
-    _touch(backup_dir, "backup_20261001_030000_preupgrade.dump")  # 最旧的一份
+def test_preupgrade_rotation_keeps_newest_three(backup_dir):
+    # 5 份升级前备份(11-18 那种每分钟一次的升级攒出来的) + 7 份每日备份
+    for day in range(1, 6):
+        _touch(backup_dir, f"backup_202611{day:02d}_030000_preupgrade.dump")
     for day in range(2, 9):
         _touch(backup_dir, f"backup_202610{day:02d}_030000_auto.dump")
+    # 最旧那份升级前备份带附件包,应随 .dump 一起删;最新那份的附件包应留下
+    _touch(backup_dir, "backup_20261101_030000_preupgrade.tar.gz")
+    _touch(backup_dir, "backup_20261105_030000_preupgrade.tar.gz")
 
     removed = backup.prune(keep=3)
     left = sorted(os.listdir(backup_dir))
-    assert "backup_20261001_030000_preupgrade.dump" in left
+    # 升级前备份只留最新 3 份
+    assert [n for n in left if n.endswith("_preupgrade.dump")] == [
+        "backup_20261103_030000_preupgrade.dump",
+        "backup_20261104_030000_preupgrade.dump",
+        "backup_20261105_030000_preupgrade.dump",
+    ]
+    # 每日备份仍留最新 3 份
     assert len([n for n in left if n.endswith("_auto.dump")]) == 3
-    assert len(removed) == 4 and all("_auto" in n for n in removed)
+    # 被删的 2 份升级前 + 4 份每日,外加旧升级前备份的附件包
+    assert len([n for n in removed if n.endswith("_preupgrade.dump")]) == 2
+    assert len([n for n in removed if n.endswith("_auto.dump")]) == 4
+    assert "backup_20261101_030000_preupgrade.tar.gz" in removed
+    assert (backup_dir / "backup_20261105_030000_preupgrade.tar.gz").exists()
     # 清单上照常列出,并标示「升级前自动备份」
     reasons = {b.name: b.reason for b in backup.list_backups()}
-    assert reasons["backup_20261001_030000_preupgrade.dump"] == "preupgrade"
+    assert reasons["backup_20261105_030000_preupgrade.dump"] == "preupgrade"
 
 
 # ── 系统管理员看到的提示 ───────────────
