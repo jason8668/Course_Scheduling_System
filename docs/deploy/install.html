@@ -180,7 +180,7 @@
       <header class="head">
         <div class="eyebrow">DEPLOYMENT GUIDE</div>
         <h1>安装指南</h1>
-        <div class="src">原始档 <code>docs/deploy/install.md</code> · <a href="https://github.com/begin0808/Course_Scheduling_System/blob/main/docs/deploy/install.md">在 GitHub 上查看</a></div>
+        <div class="src">原始档 <code>docs/deploy/install.md</code> · <a href="https://github.com/jason8668/Course_Scheduling_System/blob/main/docs/deploy/install.md">在 GitHub 上查看</a></div>
       </header>
       <p>从零把系统架起来。整个过程约 15 分钟(含下载映像)。</p>
       <p><strong>有两条路,选一条就好:</strong></p>
@@ -214,7 +214,7 @@
       <p>脚本刻意设计成「先下载、再执行」而不是一行指令直接跑——<strong>这是要进学校主机的东西,你应该能先打开看过内容</strong>。</p>
       <p><strong>Windows(PowerShell)</strong>:</p>
       <pre><code class="language-powershell">cd $HOME\Downloads
-      Invoke-WebRequest https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
+      Invoke-WebRequest https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.ps1 -OutFile install.ps1
       notepad install.ps1        # 先看过(可略)
       .\install.ps1
       </code></pre>
@@ -224,7 +224,7 @@
       (只对这个视窗有效,关掉就恢复原设置。)</p>
       </blockquote>
       <p><strong>Linux / macOS / NAS</strong>:</p>
-      <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/install.sh
+      <pre><code class="language-bash">curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/install.sh
       less install.sh            # 先看过(可略)
       bash install.sh
       </code></pre>
@@ -299,12 +299,12 @@
       <p><strong>Linux / macOS / Git Bash</strong>:</p>
       <pre><code class="language-bash">mkdir scheduling &amp;&amp; cd scheduling
       # 下载 docker-compose.yml 与 .env.example(从专案 Releases 页或原始码取得)
-      curl -fLO https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/docker-compose.yml
-      curl -fL  https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main/.env.example -o .env
+      curl -fLO https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/docker-compose.yml
+      curl -fL  https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main/.env.example -o .env
       </code></pre>
       <p><strong>Windows PowerShell</strong>:</p>
       <pre><code class="language-powershell">mkdir scheduling; cd scheduling
-      $base = &quot;https://raw.githubusercontent.com/begin0808/Course_Scheduling_System/main&quot;
+      $base = &quot;https://raw.githubusercontent.com/jason8668/Course_Scheduling_System/main&quot;
       Invoke-WebRequest &quot;$base/docker-compose.yml&quot; -OutFile docker-compose.yml
       Invoke-WebRequest &quot;$base/.env.example&quot;       -OutFile .env
       </code></pre>
@@ -314,7 +314,7 @@
       curl 程序必须写全名 <code>curl.exe</code>。</p>
       </blockquote>
       <h3 id="方式-b从原始码建置">方式 B:从原始码建置</h3>
-      <pre><code class="language-bash">git clone https://github.com/begin0808/Course_Scheduling_System.git
+      <pre><code class="language-bash">git clone https://github.com/jason8668/Course_Scheduling_System.git
       cd Course_Scheduling_System
       cp .env.example .env
       </code></pre>
@@ -419,7 +419,7 @@
       <div class="foot">
         本页由 <code>docs/deploy/install.md</code> 自动产生(<code>scripts/build_docs.py</code>)。
         要修改内容请改 Markdown 原始档,不要直接编辑这份 HTML。<br>
-        排课与调代课系统 · MIT 授权 · <a href="https://github.com/begin0808/Course_Scheduling_System">GitHub</a>
+        排课与调代课系统 · MIT 授权 · <a href="https://github.com/jason8668/Course_Scheduling_System">GitHub</a>
       </div>
     </div>
   </main>
