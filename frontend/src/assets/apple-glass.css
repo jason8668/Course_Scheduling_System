@@ -19,8 +19,7 @@ body {
 .n-dropdown-menu,
 .n-modal,
 .n-drawer,
-.n-popover,
-.app-header {
+.n-popover {
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
 }
@@ -36,8 +35,7 @@ body {
   .n-dropdown-menu,
   .n-modal,
   .n-drawer,
-  .n-popover,
-  .app-header {
+  .n-popover {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }

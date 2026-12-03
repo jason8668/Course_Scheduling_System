@@ -71,32 +71,12 @@ const menuOptions = computed<MenuOption[]>(() => {
       menuItem('exam-exams', '考试管理'),
     ]
   }
-  // 资产系统:在 /asset/* 路由下只显示资产菜单,绝不把资产菜单项塞进排课菜单里。
-  if (route.path.startsWith('/asset/')) {
-    return [
-      menuItem('asset-workspace', '我的工作台'),
-      menuItem('asset-ledger', '资产台账'),
-      menuItem('asset-card', '资产卡'),
-      menuItem('asset-intake', '入库验收'),
-      menuItem('asset-labels', '标签打印'),
-      menuItem('asset-circulation', '领用借用'),
-      menuItem('asset-transfer', '调拨移交'),
-      menuItem('asset-repair', '维修保养'),
-      menuItem('asset-inventory', '盘点清查'),
-      menuItem('asset-disposal', '处置报废'),
-      menuItem('asset-sync-pool', '待同步池'),
-      menuItem('asset-sync', '同步执行'),
-      menuItem('asset-categories', '分类字典'),
-      menuItem('asset-mobile', '移动端'),
-    ]
-  }
   // 「我的」已并进仪表板(2026-10-30 Jason 定):教师菜单不再单列「我的」,
   // 路由 /my 改重定向到仪表板,旧通知里的 /my 链接落点仍在仪表板,不会断。
   const dashboard = menuItem('dashboard', '仪表板')
   const query = menuItem('timetable-query', '课表查询')
   const leaves = menuItem('leaves', '调课管理')
-  // 校历(Jason 2026-11-14 定):已从排课系统拎出,入口在总入口主页的迷你校历卡,
-  // 路由保留为顶层独立路由,不在菜单里单列。
+  // 校历(Jason 2026-10-29 定):不再单列菜单模块,改走顶栏右上角「校历」按钮,路由保留。
   // 仪表板与课表查询(Jason 2026-10-29 23:59 定):两个都要在菜单里,缺一不可——
   // 之前把课表查询移出菜单、把仪表板改名首页,他找不到,作废,全部调回来。
   // 纯教师帐号:只列已重排的三页(仪表板已含原「我的」全部功能)。
@@ -178,7 +158,7 @@ const menuThemeOverrides = {
 // 故统计中心单列顶层(与排课中心同例)。
 // 仪表板不再挂「查看完整课表」入口卡:课表查询已回菜单,挂着就是多余一处
 // (Jason 2026-10-30 定:内容不冗余,能简单尽量简单)。
-// 校历已重排,但入口在总入口主页(迷你校历卡),不在菜单里单列模块。
+// 校历已重排,但 Jason 定为顶栏按钮(不在菜单里单列模块)。
 // 排课旧页(配课管理 / 排课工作台 / 自动排课 / 版本与发布)功能已由排课中心
 // 覆盖,不再放回菜单,路由保留(直接输地址仍能进)。
 
@@ -250,12 +230,11 @@ onBeforeUnmount(() => {
 })
 
 // 总主入口:顶栏只留一个“主入口”按钮点回总入口页,不再排课↔考务直接互切。
-// 系统名按当前所在系统显示:/exam/* 显示考务成绩系统,/asset/* 显示资产管理系统,其余显示排课系统。
+// 系统名按当前所在系统显示:/exam/* 显示考务成绩系统,其余显示排课系统。
 // 总入口页本身是独立页,不进 MainLayout,所以这里不再有 portal 分支。
 const isExamRoute = computed(() => route.path.startsWith('/exam/'))
-const isAssetRoute = computed(() => route.path.startsWith('/asset/'))
 const systemTitle = computed(() =>
-  isExamRoute.value ? '考务成绩系统' : isAssetRoute.value ? '资产管理系统' : '排课系统')
+  isExamRoute.value ? '考务成绩系统' : '排课系统')
 function goPortal() {
   router.push({ name: 'portal' })
 }
@@ -314,19 +293,18 @@ async function onLogout() {
     </n-layout-sider>
 
     <n-layout style="background: transparent">
-      <!-- 顶栏悬浮圆角片(Jason 2026-11-04:顶栏横板与边栏竖板打架):
-        原来顶栏贴视口顶、贴边栏右缘一整条,边栏却是四周留缝的悬浮板,
-        两块玻璃在左上角顶在一起、顶边还没对齐。改成与边栏同款悬浮片:
-        四边各留 12px 缝、顶与边栏顶(12px)对齐、20px 圆角、柔和阴影。
-        内边距 12px + 左边距 12px = 按钮左缘落在内容区 24px 内边距上,
+      <!-- 顶栏去底板(Jason 2026-12-03:横条底板啰嗦):底板(渐变背景 + 模糊 +
+        阴影 + 20px 圆角)全拿掉,只留按钮;背景透明、无阴影、无圆角。
+        margin/padding 原样保留——高度与按钮位置不动,页面内容不上下跳;
+        内边距 12px + 左边距 12px = 按钮左缘仍落在内容区 24px 内边距上,
         与正文左缘齐平;右边同理。 -->
-      <n-layout-header class="app-header" :style="`margin: 12px 12px 0 12px; border-radius: 20px; padding: 12px 12px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.5)); -webkit-backdrop-filter: saturate(180%) blur(24px); backdrop-filter: saturate(180%) blur(24px); box-shadow: 0 8px 24px rgba(30, 60, 120, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.8)`">
+      <n-layout-header class="app-header" :style="`margin: 12px 12px 0 12px; padding: 12px 12px; background: transparent`">
         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%">
           <n-button v-if="isMobile" text size="large" data-testid="header-menu" @click="drawerOpen = true">
             ☰ 菜单
           </n-button>
           <span v-else />
-          <!-- H5 小屏:顶栏按钮多(铃铛/姓名/改密/退出),不换行会被挤出屏,允许折到第二行 -->
+          <!-- H5 小屏:顶栏按钮多(校历/铃铛/姓名/改密/退出),不换行会被挤出屏,允许折到第二行 -->
           <n-space align="center" :wrap="true">
           <router-link
             v-if="newVersion" :to="{ name: 'system' }" class="update-link"
@@ -340,6 +318,12 @@ async function onLogout() {
             @click="goPortal"
           >
             主入口
+          </n-button>
+          <n-button
+            class="glass-btn" size="small" data-testid="header-calendar"
+            @click="router.push({ name: 'school-calendar' })"
+          >
+            校历
           </n-button>
           <notification-bell />
           <n-text v-if="auth.user">{{ auth.user.display_name }}</n-text>
@@ -411,7 +395,7 @@ async function onLogout() {
   background: rgba(0, 122, 255, 0.12); color: #007aff;
   font-size: 15px; font-weight: 600;
 }
-/* 顶栏主入口毛玻璃药丸按钮:光看两个字没人知道能按,做成圆角玻璃片才像按钮。
+/* 顶栏校历毛玻璃药丸按钮:光看两个字没人知道能按,做成圆角玻璃片才像按钮。
    上亮下暗渐变 + 模糊 + 白边 + 顶部内高光 + 柔和阴影,跟边栏同一块玻璃。 */
 .n-button.glass-btn {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.55));
